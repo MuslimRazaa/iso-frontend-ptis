@@ -61,6 +61,8 @@ export function normalizePdfCoords(coords) {
     // Positions of the form's own printed choices, when the importer found
     // them — lets a choice field be ticked in place rather than written out.
     optionMarks: Array.isArray(coords.optionMarks) ? coords.optionMarks : null,
+    // Ruled Lines fields: the heights of the form's row lines, top one first (rows = length - 1).
+    rowEdges: Array.isArray(coords.rowEdges) && coords.rowEdges.length >= 2 && coords.rowEdges.every(Number.isFinite) ? coords.rowEdges : null,
     pageWidth,
     pageHeight,
   }
