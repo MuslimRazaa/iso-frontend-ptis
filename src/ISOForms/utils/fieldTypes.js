@@ -7,6 +7,9 @@
 export const FIELD_TYPES = [
   { value: 'text',           label: 'Short Text' },
   { value: 'textarea',       label: 'Long Text' },
+  // One box over several ruled table rows: the text starts on the first row and carries on down the
+  // rows, one line to a row (the rows are the form's own lines, found when the box is placed).
+  { value: 'ruled',          label: 'Ruled Lines (text runs down the table rows)' },
   { value: 'number',         label: 'Number' },
   { value: 'date',           label: 'Date' },
   { value: 'datetime',       label: 'Date & Time' },

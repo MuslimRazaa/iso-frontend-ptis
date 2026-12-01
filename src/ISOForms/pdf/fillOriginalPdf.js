@@ -162,8 +162,43 @@ const layoutText = (text, font, startSize, maxWidth, boxHeight) => {
   return { size, lines }
 }
 
+/**
+ * A Ruled Lines field: one line of text per printed row, the first line on the first row, the rest
+ * down the following rows. The row lines were read from the form, so each line sits between two of
+ * them; a text longer than the rows shrinks (and only at the very smallest size is it cut off).
+ */
+const drawRuledValue = (page, coords, text, font) => {
+  const edges = coords.rowEdges
+  const rows = edges.length - 1
+  const maxWidth = Math.max(4, coords.width - PAD_X * 2)
+  const rowHeight = (i) => edges[i] - edges[i + 1]
+  const tightest = Math.min(...Array.from({ length: rows }, (_, i) => rowHeight(i)))
+  const startSize = Math.min(coords.fontSize || DEFAULT_FONT_SIZE, Math.max(SMALLEST_FONT_SIZE, tightest - 3))
+  let size = startSize
+  let lines = wrapLines(text, font, size, maxWidth)
+  while (lines.length > rows && size > SMALLEST_FONT_SIZE) {
+    size = Math.max(SMALLEST_FONT_SIZE, size - 0.5)
+    lines = wrapLines(text, font, size, maxWidth)
+  }
+  if (lines.length > rows) {
+    lines = lines.slice(0, rows)
+    lines[rows - 1] = truncateToWidth(`${lines[rows - 1]} ...`, font, size, maxWidth)
+  }
+  lines.forEach((line, i) => {
+    if (!line) return
+    const bottom = edges[i + 1]
+    page.drawText(line, {
+      x: alignedX(coords.x, coords.width, font.widthOfTextAtSize(line, size), coords.align),
+      // Centred between the two row lines.
+      y: bottom + (rowHeight(i) - size * 0.7) / 2,
+      size, font, color: TEXT_COLOR,
+    })
+  })
+}
+
 /** Draws one field's value inside its box. */
 const drawFieldValue = (page, coords, text, font) => {
+  if (coords.rowEdges) { drawRuledValue(page, coords, text, font); return }
   const { x, y, width, height, align, legacyAnchor } = coords
   // A very narrow cell (one day of a monthly sheet) has no room for side padding.
   const maxWidth = Math.max(4, width - (width < 20 ? 1 : PAD_X * 2))
@@ -184,8 +219,16 @@ const drawFieldValue = (page, coords, text, font) => {
   const { size, lines } = layoutText(text, font, startSize, maxWidth, height)
   const lineHeight = size * LINE
 
-  // Lay out from the top of the box downward.
-  let baseline = y + height - size
+  // Vertical position: from the top of the box downward (the default); "Middle" puts the lines as one block
+  // in the middle of the box (a capital letter is about 0.7 of the size tall, so its middle is 0.35 above
+  // the baseline); "Bottom" sits the last line on the bottom of the box.
+  const blockH = lines.length * lineHeight
+  const blockTop = coords.valign === 'middle' ? y + (height + blockH) / 2
+    : coords.valign === 'bottom' ? y + blockH + 1.5
+    : y + height
+  let baseline = coords.valign === 'middle' ? blockTop - lineHeight / 2 - size * 0.35
+    : coords.valign === 'bottom' ? y + 1.5 + (lines.length - 1) * lineHeight
+    : y + height - size
   for (const line of lines) {
     if (line) {
       const textWidth = font.widthOfTextAtSize(line, size)
@@ -365,6 +408,8 @@ async function fillOnePage(base64, fields, formValues, approverValues, employees
     // A signature reads best centred on its line, so that is the default unless
     // an admin chose an alignment for this field.
     if (coords && field.type === 'signature' && !field.pdfCoords?.align) coords.align = 'center'
+    // Only a Ruled Lines field writes along the form's rows.
+    if (coords && field.type !== 'ruled') coords.rowEdges = null
 
     // Choice fields whose printed options have been located get a tick next to
     // each selected option — the form already prints the option text, so

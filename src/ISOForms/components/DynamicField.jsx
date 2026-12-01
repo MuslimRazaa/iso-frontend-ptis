@@ -109,6 +109,11 @@ function DynamicField({ field, value, onChange, readOnly, employees = [], signer
   const common = { value: value ?? '', onChange: (e) => onChange(e.target.value), style: inputStyle, placeholder: dash }
 
   switch (field.type) {
+    case 'ruled': {
+      // As many lines as the form has rows for this box.
+      const rows = Math.max(3, Math.min(10, (field.pdfCoords?.rowEdges?.length || 5) - 1))
+      return <SpellField as="textarea" rows={rows} spellCheck lang="en" {...common} onChange={onChange} style={{ ...inputStyle, resize: 'vertical' }} />
+    }
     case 'textarea':
       return <SpellField as="textarea" rows={4} spellCheck lang="en" {...common} onChange={onChange} style={{ ...inputStyle, resize: 'vertical' }} />
     case 'number':

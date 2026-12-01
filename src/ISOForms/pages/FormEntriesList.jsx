@@ -172,8 +172,9 @@ function FormEntriesList() {
   // signed off, so changing it is deliberately an admin-only act.
   // Once any approver has approved or rejected, the form is locked for everyone
   // (admins included) — and the Pending Approvals queue is for deciding, not editing.
-  const isDecided = (entry) => !['pending', 'submitted', 'in_process'].includes(entry.status || 'pending')
-    || (Array.isArray(entry.approvals) && entry.approvals.some(a => a.status && a.status !== 'pending'))
+  // (Submitted counts too: a no-approval form that was sent in from In Process is filed.)
+  const isDecided = (entry) => !['pending', 'in_process'].includes(entry.status || 'pending')
+    || (Array.isArray(entry.approvals) && entry.approvals.some(a => ['approved', 'rejected'].includes(a.status)))
   const canEdit = (entry) => {
     if (pendingMine || isDecided(entry)) return false
     if (isAdmin) return true
