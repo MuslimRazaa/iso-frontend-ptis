@@ -319,6 +319,32 @@ const autoStatusOf = (e) => {
   return keysFor(e).some(k => /^[–—]*$/.test(String(e[k] ?? '').trim())) ? 'Incomplete' : 'Completed'
 }
 
+// Paperwork: where a finished job's papers are. A work order is often closed in the field and its papers
+// reach the office later. Once the job's end date has passed (the end date itself is still a working day),
+// the entry reads "In Field" until any department other than Operations has filled in any of its fields,
+// and "At Office" from then on. A department's remarks do not count (a note such as "papers not received"
+// is not the papers arriving). Blank while the job is still running or has no end date.
+const OFFICE_KEYS = ['tra', 'equipCL', 'vLog', 'tbt', 'rept', 'submissionDate', 'exp', 'accounts', 'it', 'stockRequisition', 'goodsIssueNote', 'consumption', 'gatePass']
+const paperworkOf = (e) => {
+  const end = String((e && e.endDate) || '').slice(0, 10)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(end) || end >= todayYmd()) return ''
+  return OFFICE_KEYS.some(k => !/^[–—]*$/.test(String(e[k] ?? '').trim())) ? 'At Office' : 'In Field'
+}
+const PAPERWORK_TONES = {
+  'In Field': { bg: '#fff7e6', color: '#b54708', border: '#ffe0b2' },
+  'At Office': { bg: '#e7f6ec', color: '#1a7f4e', border: '#bfe6cc' },
+}
+const PaperworkBadge = ({ value }) => {
+  const t = PAPERWORK_TONES[value]
+  if (!t) return <span style={{ color: '#c0c0cc' }}>—</span>
+  return (
+    <span title={value === 'In Field' ? 'The job has ended and no department has filled in its part yet' : 'A department has started on this job\'s paperwork'}
+      style={{ display: 'inline-block', padding: '3px 10px', borderRadius: 999, fontSize: 11.5, fontWeight: 700, whiteSpace: 'nowrap', background: t.bg, color: t.color, border: '1px solid ' + t.border }}>
+      {value}
+    </span>
+  )
+}
+
 // What an Incomplete entry is still missing, by the department that has to fill it in:
 // [{ dept: 'QHSE', fields: ['TRA', 'V. Log'] }, …] — empty when nothing is missing.
 const REQUIRED_LABELS = {
@@ -472,7 +498,7 @@ const calculateDays = (startDate, endDate) => {
 /* ── Column group definitions ───────────────────────────────── */
 const COL_GROUPS = [
   { label: 'Identification', span: 8, color: '#eef3ff', textColor: '#2f74bf', borderColor: '#c9dcf5' },
-  { label: 'Job Details', span: 5, color: '#fff8ef', textColor: '#c87e1c', borderColor: '#ffe4c4' },
+  { label: 'Job Details', span: 6, color: '#fff8ef', textColor: '#c87e1c', borderColor: '#ffe4c4' },
   { label: 'Operational Metrics', span: 6, color: '#f0fff8', textColor: '#1d814c', borderColor: '#c3ecd4' },
   { label: 'Safety Documentation', span: 4, color: '#fdf5ff', textColor: '#7c3aed', borderColor: '#ddb8f7' },
   { label: 'Status & Tracking', span: 8, color: '#fff5f6', textColor: '#d7263d', borderColor: '#ffd1d8' },
@@ -1089,9 +1115,22 @@ function JobLogDescription() {
   // spaces and capitals are ignored; the lists are passed employees first, so the employee's spelling is
   // the one that stays and the other is not shown beside it.
   const nameKey = (name) => String(name || '').replace(/^\s*(mr|mrs|ms|miss|dr|engr|eng)\b\.?\s*/i, '').replace(/\./g, ' ').replace(/\s+/g, ' ').trim().toLowerCase()
-  const dedupeByName = (list) => {
+  // The first `employeeCount` entries are real employees and each one stays: "Mr Abdul Qadeer" and
+  // "Abdul Qadeer" can be two different people on file, so employees are only merged when their names are
+  // exactly the same. Anyone else (the "+ Add" lists) is dropped only when an employee already stands for them.
+  const dedupeByName = (list, employeeCount = 0) => {
     const m = new Map()
-    list.forEach(o => { const k = nameKey(o.name) || o.name; if (!m.has(k)) m.set(k, o) })
+    const employeeKeys = new Set()
+    list.forEach((o, i) => {
+      if (i < employeeCount) {
+        const k = 'e:' + String(o.name).trim().toLowerCase()
+        if (!m.has(k)) m.set(k, o)
+        employeeKeys.add(nameKey(o.name) || o.name)
+      } else {
+        const k = nameKey(o.name) || o.name
+        if (!employeeKeys.has(k) && !m.has('o:' + k)) m.set('o:' + k, o)
+      }
+    })
     return [...m.values()].sort((a, b) => a.name.localeCompare(b.name))
   }
 
@@ -1099,7 +1138,7 @@ function JobLogDescription() {
   // via "+ Add" (labour/helpers with no ERP record — never affects
   // attendance since their name won't match any employee's full_name).
   const inspectorOptions = useMemo(
-    () => dedupeByName([...jlrEmployees.map(e => withDept(e.name)), ...jlInspectors.map(i => withDept(i.name))]),
+    () => dedupeByName([...jlrEmployees.map(e => withDept(e.name)), ...jlInspectors.map(i => withDept(i.name))], jlrEmployees.length),
     [jlrEmployees, jlInspectors, departmentByName, codeByName]
   )
 
@@ -1110,7 +1149,7 @@ function JobLogDescription() {
       ...jlrEmployees.map(e => withDept(e.name)),
       ...jlInspectors.map(i => withDept(i.name)),
       ...jlTeams.map(t => withDept(t.name)),
-    ]),
+    ], jlrEmployees.length),
     [jlrEmployees, jlInspectors, jlTeams, departmentByName, codeByName]
   )
 
@@ -2013,7 +2052,9 @@ function JobLogDescription() {
                   <th>Entry Date</th><th>Client</th><th>Work Order</th>
                   <th>Inspector Name</th><th>Inspector Team</th><th>Reference</th>
                   <th>Location</th><th>Nature of Job</th>
-                  <th>Job Start</th><th>Job End</th><th>Vehicle Plate</th>
+                  <th>Job Start</th><th>Job End</th>
+                  <th title="Where the job's papers are once it has ended: In Field until a department other than Operations fills in any of its fields, then At Office">Paperwork</th>
+                  <th>Vehicle Plate</th>
                   <th title="Days on job">Days</th>
                   <th title="Calculated days (start→end)">Calc. Days</th>
                   <th title="No. of personnel">Man Power</th>
@@ -2041,7 +2082,7 @@ function JobLogDescription() {
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={37 + extraCols} style={{ padding: '60px 32px', textAlign: 'center' }}>
+                    <td colSpan={38 + extraCols} style={{ padding: '60px 32px', textAlign: 'center' }}>
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
                         <span style={{ fontSize: 36 }}>⏳</span>
                         <span style={{ fontSize: 15, fontWeight: 600, color: '#7a7a8c' }}>Loading job log entries…</span>
@@ -2050,7 +2091,7 @@ function JobLogDescription() {
                   </tr>
                 ) : entries.length === 0 ? (
                   <tr>
-                    <td colSpan={37 + extraCols} style={{ padding: '60px 32px', textAlign: 'center' }}>
+                    <td colSpan={38 + extraCols} style={{ padding: '60px 32px', textAlign: 'center' }}>
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
                         <ClipboardList size={44} color="#b9c0cf" />
                         <span style={{ fontSize: 16, fontWeight: 700, color: '#1f1f27' }}>No job log entries found</span>
@@ -2136,6 +2177,7 @@ function JobLogDescription() {
                         <td className="all-records-cell-description">{rv(entry.natureOfJob)}</td>
                         <td className="all-records-cell-date">{rd(entry.startDate)}</td>
                         <td className="all-records-cell-date">{rd(entry.endDate)}</td>
+                        <td style={{ textAlign: 'center' }}><PaperworkBadge value={paperworkOf(entry)} /></td>
                         <td className="all-records-cell-text">{rv(entry.vehicleUsed)}</td>
                         <td className="all-records-cell-text" style={{ textAlign: 'center', fontWeight: 700 }}>{rv(entry.days)}</td>
                         <td className="all-records-cell-text" style={{ textAlign: 'center', fontWeight: 700 }}>{rv(entry.calculatedDays)}</td>
@@ -2224,7 +2266,7 @@ function JobLogDescription() {
                         <tr key={`${entry.id}-change-${c.id}`} style={{ background: '#fafafd' }}>
                           {canBulkDelete && <td></td>}
                           <td></td>
-                          <td colSpan={36} style={{ padding: '8px 16px', fontSize: 12.5 }}>
+                          <td colSpan={37} style={{ padding: '8px 16px', fontSize: 12.5 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                               <WorkOrderCell value={entry.workOrder} />
                               <span style={{ color: '#7a7a8c', fontWeight: 700, textTransform: 'uppercase', fontSize: 10.5 }}>
@@ -2429,6 +2471,10 @@ function JobLogDescription() {
                       onChange={e => handleModalChange('reference', e.target.value)} />
                   )}
                 </label>
+                <label><span>Paperwork (auto)</span>
+                  <input type="text" readOnly value={paperworkOf(modalState)} placeholder="Shown once the job has ended"
+                    title="In Field once the job has ended and no department other than Operations has filled in any of its fields; At Office as soon as one has"
+                    style={{ background: '#f4f4f7', cursor: 'not-allowed', fontWeight: 700, color: paperworkOf(modalState) === 'At Office' ? '#1a7f4e' : paperworkOf(modalState) === 'In Field' ? '#b54708' : '#aaa' }} /></label>
               </div>
 
               <div className="form-row">

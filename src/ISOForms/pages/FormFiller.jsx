@@ -71,8 +71,12 @@ function FormFiller() {
   // can't be changed here (the backend leaves a decided role's row alone on
   // resync, so letting the picker imply otherwise would be misleading).
   const [decidedRoles, setDecidedRoles] = useState({})
-  // A form any approver has already approved or rejected can no longer be edited, by anyone.
-  const editLocked = isEdit && Boolean(entry) && (!['pending', 'submitted'].includes(entry.status || 'pending') || (Array.isArray(entry.approvals) && entry.approvals.some(a => a.status && a.status !== 'pending')))
+  // A form can be changed while it waits for its approvers (Pending) or, when it needs none, while it is In Process.
+  // Once any approver has approved or rejected it, or it has been Submitted, it is the filed record and no one edits it.
+  const editLocked = isEdit && Boolean(entry) && (!['pending', 'in_process'].includes(entry.status || 'pending') || (Array.isArray(entry.approvals) && entry.approvals.some(a => a.status && a.status !== 'pending')))
+  const lockedMessage = entry && entry.status === 'submitted'
+    ? 'This form has already been submitted, so it can no longer be edited.'
+    : 'This form has already been approved or rejected, so it can no longer be edited.'
 
 
   const [submitting, setSubmitting] = useState(false)
@@ -233,6 +237,36 @@ function FormFiller() {
       .catch(() => {})
   }, [])
 
+  // Which Employee Picker a Designation (or a Signature) field follows. A register has one picker per row, and
+  // the designation and signature on that printed line belong to it: the picker on the same line of the PDF,
+  // else the one in the same numbered row. A Designation with neither goes with the closest picker above it
+  // in the form (a plain form has just the one); `strict` (a Signature) does not guess like that.
+  const pickerFor = (own, field, strict = false) => {
+    const pickers = own.filter(f => f.type === 'employee')
+    const at = field.pdfCoords
+    const midY = (c) => Number(c.y) + (Number(c.height) || 0) / 2
+    if (at && Number.isFinite(Number(at.y))) {
+      const same = pickers
+        .filter(p => p.pdfCoords && p.pdfCoords.page === at.page && Number.isFinite(Number(p.pdfCoords.y))
+          && Math.abs(midY(p.pdfCoords) - midY(at)) <= 10)
+        .sort((a, b) => Math.abs(Number(a.pdfCoords.x) - Number(at.x)) - Math.abs(Number(b.pdfCoords.x) - Number(at.x)))[0]
+      if (same) return same
+    }
+    const row = rowOfField(own, field)
+    const inRow = row && row.find(f => f.type === 'employee')
+    if (inRow) return inRow
+    if (strict) return null
+    const i = own.indexOf(field)
+    for (let j = i - 1; j >= 0; j--) if (own[j].type === 'employee') return own[j]
+    return pickers[0] || null
+  }
+
+  // A signature shows the name without a title: "Mr Abdul Qadeer" signs as "Abdul Qadeer".
+  const signingName = (employeeId) => {
+    const e = employees.find(x => String(x.id) === String(employeeId))
+    return String((e && (e.full_name || e.name)) || '').replace(/^\s*(mr|mrs|miss|ms)\b\.?\s*/i, '').replace(/\s+/g, ' ').trim()
+  }
+
   // What a requester's own fields start as: an Employee Picker holds whoever is logged
   // in, and a Designation field holds the designation of whoever that picker has.
   // Only a new form, and only until the person changes them.
@@ -241,13 +275,14 @@ function FormFiller() {
     setValues(prev => {
       let next = prev
       const own = (template.fields || []).filter(f => (f.owner || 'requester') === 'requester')
-      const picker = own.find(f => f.type === 'employee')
-      for (const f of own) {
-        if (f.type === 'employee' && !next[f.id]) next = { ...next, [f.id]: String(myEmployeeId) }
-      }
+      // Only the first picker: a register has one per row, and its other rows are for the other people.
+      const firstPicker = own.find(f => f.type === 'employee')
+      if (firstPicker && !next[firstPicker.id]) next = { ...next, [firstPicker.id]: String(myEmployeeId) }
       for (const f of own) {
         if (f.type !== 'designation') continue
-        const who = picker ? next[picker.id] : myEmployeeId
+        const mine = pickerFor(own, f)
+        const who = mine ? next[mine.id] : myEmployeeId
+        if (mine && !next[mine.id]) continue
         const d = designations[who] || ''
         if (d && next[f.id] !== d) next = { ...next, [f.id]: d }
       }
@@ -260,9 +295,19 @@ function FormFiller() {
     const next = { ...prev, [k(fieldId)]: val }
     const changed = (template?.fields || []).find(f => f.id === fieldId)
     const own = (template?.fields || []).filter(f => (f.owner || 'requester') === 'requester')
-    if (changed && changed.type === 'employee' && own.find(f => f.type === 'employee')?.id === fieldId) {
+    if (changed && changed.type === 'employee') {
+      // Every designation that follows this picker (the one in its row, in a register) takes the new person's.
       const d = designations[val] || ''
-      for (const f of own) if (f.type === 'designation') next[k(f.id)] = d
+      for (const f of own) if (f.type === 'designation' && pickerFor(own, f)?.id === fieldId) next[k(f.id)] = d
+      // The signature on the same line takes the name too (the date is stamped when the form is submitted).
+      const who = signingName(val)
+      for (const f of own) {
+        if (f.type !== 'signature' || pickerFor(own, f, true)?.id !== fieldId) continue
+        const cur = prev[k(f.id)]
+        if (cur && typeof cur === 'object' && cur.at) continue   // already signed: a revision does not re-sign it
+        if (who) next[k(f.id)] = { name: who }
+        else delete next[k(f.id)]
+      }
     }
     // The first thing entered in a register row dates the row; the person can still change it.
     if (changed && changed.type !== 'datetime' && hasContent(val)) {
@@ -412,7 +457,7 @@ function FormFiller() {
     // failed save must be reported rather than written to the demo store where
     // the entries list — which reloads from the server — would never show it.
     if (isEdit) {
-      if (editLocked) { setError('This form has already been approved or rejected, so it can no longer be edited.'); return }
+      if (editLocked) { setError(lockedMessage); return }
       try {
         const body = new FormData()
         body.append('form_data', JSON.stringify(finalValues))
@@ -631,7 +676,7 @@ function FormFiller() {
       {previewTemplate && <TemplatePreviewModal template={previewTemplate} onClose={() => setPreviewTemplate(null)} />}
       {isEdit && entry && editLocked && (
         <div style={{ background: '#fdecea', border: '1px solid #f5c2c0', color: '#b42318', borderRadius: 12, padding: '12px 16px', marginBottom: 16, fontSize: 14 }}>
-          This form has already been approved or rejected, so it can no longer be edited.
+          {lockedMessage}
         </div>
       )}
       {template.description && <p style={{ margin: '0 0 24px', color: '#7a7a8c' }}>{template.description}</p>}

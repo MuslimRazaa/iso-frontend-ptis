@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { X, Move, Trash2, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
-import { loadPdfDocument, renderPageToCanvas } from '../utils/renderPdfPage'
+import { loadPdfDocument, renderPageToCanvas, pdfjsLib } from '../utils/renderPdfPage'
+import { extractPageGeometry } from '../utils/detectPdfGeometry'
+import { rulesFromGeometry, rulesFromText, snapToRows, rowAt, rowFromRules } from '../utils/rowRules'
 import {
   normalizePdfCoords,
   optionMarkBox,
@@ -173,10 +175,50 @@ function FieldPositionEditor({ pdfBase64, fields, approvalRoles, onSave, onClose
     return () => { cancelled = true }
   }, [pdfDoc, pageIndex])
 
+  // The row lines and cells the page draws (for Ruled Lines fields, which sit on whole rows).
+  const geoRef = useRef({ rules: [], cells: [] })
+  const [geoReady, setGeoReady] = useState(0)
+  useEffect(() => {
+    if (!pdfDoc) return
+    let cancelled = false
+    ;(async () => {
+      try {
+        const page = await pdfDoc.getPage(pageIndex + 1)
+        const g = await extractPageGeometry(page, pdfjsLib.OPS)
+        // Lines typed as "_______" count as rows too (many forms are made that way).
+        let typed = []
+        try { typed = rulesFromText((await page.getTextContent()).items) } catch { /* drawn lines only */ }
+        if (cancelled) return
+        geoRef.current = { rules: [...rulesFromGeometry(g.hlines), ...typed], cells: g.rects || [] }
+      } catch { geoRef.current = { rules: [], cells: [] } }
+      if (!cancelled) setGeoReady(n => n + 1)
+    })()
+    return () => { cancelled = true }
+  }, [pdfDoc, pageIndex])
+
   const patchCoords = useCallback((fieldId, patch) => {
-    setLocalFields(prev => prev.map(f =>
-      f.id === fieldId ? { ...f, pdfCoords: { ...(f.pdfCoords || {}), ...patch } } : f))
+    setLocalFields(prev => prev.map(f => {
+      if (f.id !== fieldId) return f
+      let coords = { ...(f.pdfCoords || {}), ...patch }
+      // A Ruled Lines box always starts and ends on the form's own row lines.
+      if (f.type === 'ruled') {
+        const snap = snapToRows(coords, geoRef.current.rules)
+        if (snap) coords = { ...coords, ...snap }
+      } else if (coords.rowEdges) {
+        const { rowEdges, ...rest } = coords
+        coords = rest
+      }
+      return { ...f, pdfCoords: coords }
+    }))
   }, [])
+
+  // A field turned into Ruled Lines after it was placed gets its rows as soon as the page's lines are known.
+  useEffect(() => {
+    for (const f of localFields) {
+      if (f.type !== 'ruled' || !f.pdfCoords || f.pdfCoords.rowEdges || f.pdfCoords.page !== pageIndex) continue
+      if (snapToRows(f.pdfCoords, geoRef.current.rules)) patchCoords(f.id, {})
+    }
+  }, [localFields, geoReady, pageIndex, patchCoords])
 
   // Several boxes at once: `patches` maps a field id to the coords to merge in.
   const patchMany = useCallback((patches) => {
@@ -798,6 +840,17 @@ function FieldPositionEditor({ pdfBase64, fields, approvalRoles, onSave, onClose
       width: DEFAULT_BOX_WIDTH * view.viewport.scale,
       height: DEFAULT_BOX_HEIGHT * view.viewport.scale,
     }
+    // Ruled Lines: the click picks the row the text starts on; the box takes that row's cell.
+    if (localFields.find(f => f.id === placingId)?.type === 'ruled') {
+      const at = screenToPdf({ left: box.left, top: box.top, width: 0, height: 0 }, view.viewport, view.pageSize)
+      const row = rowFromRules(at.x, at.y, geoRef.current.rules) || rowAt(at.x, at.y, geoRef.current.cells)
+      if (row) {
+        patchCoords(placingId, { page: pageIndex, ...row, pageWidth: at.pageWidth, pageHeight: at.pageHeight })
+        setSelectedId(placingId)
+        setPlacingId(null)
+        return
+      }
+    }
     patchCoords(placingId, { page: pageIndex, ...screenToPdf(box, view.viewport, view.pageSize) })
     setSelectedId(placingId)
     setPlacingId(null)
@@ -1147,8 +1200,18 @@ function FieldPositionEditor({ pdfBase64, fields, approvalRoles, onSave, onClose
 
             {placingId && (
               <div style={S.hint}>
-                Click on the page to place <strong>{localFields.find(f => f.id === placingId)?.label}</strong>.
+                {localFields.find(f => f.id === placingId)?.type === 'ruled'
+                  ? <>Click on the row where <strong>{localFields.find(f => f.id === placingId)?.label}</strong> should start writing.</>
+                  : <>Click on the page to place <strong>{localFields.find(f => f.id === placingId)?.label}</strong>.</>}
                 <button type="button" onClick={() => setPlacingId(null)} style={S.linkBtn}>cancel</button>
+              </div>
+            )}
+
+            {selected && selected.type === 'ruled' && (
+              <div style={{ ...S.panel, background: '#eef4ff', borderColor: '#c9dafc', color: '#274690', fontSize: 12, lineHeight: 1.5 }}>
+                {Array.isArray(selected.pdfCoords?.rowEdges)
+                  ? <>Writes down <strong>{selected.pdfCoords.rowEdges.length - 1} rows</strong>, starting on the first. Drag the bottom-right corner down to the last row it may use — the box snaps to the form&rsquo;s own row lines.</>
+                  : <>Click the row where the text should start. If this page has no row lines to find, the box works like Long Text.</>}
               </div>
             )}
 
@@ -1646,6 +1709,9 @@ function FieldPositionEditor({ pdfBase64, fields, approvalRoles, onSave, onClose
                         zIndex: isSel ? 3 : 2,
                       }}
                     >
+                      {f.type === 'ruled' && Array.isArray(f.pdfCoords?.rowEdges) && f.pdfCoords.rowEdges.slice(1, -1).map(edge => (
+                        <span key={edge} style={{ position: 'absolute', left: 0, right: 0, top: (f.pdfCoords.rowEdges[0] - edge) * view.viewport.scale, borderTop: '1px dashed rgba(215,38,61,0.55)', pointerEvents: 'none' }} />
+                      ))}
                       <span style={S.boxLabel}>{f.label}</span>
                       <span
                         onPointerDown={(e) => startDrag(e, f, 'resize')}

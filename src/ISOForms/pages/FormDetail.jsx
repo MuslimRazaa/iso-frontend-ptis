@@ -248,7 +248,8 @@ function FormDetail() {
   // so changing it is deliberately an admin-only act.
   // A form that any approver has already approved or rejected is locked for
   // everyone, admins included.
-  const isDecided = entry ? (!['pending', 'submitted', 'in_process'].includes(entry.status || 'pending') || approvals.some(a => a.status && a.status !== 'pending')) : false
+  // (A Submitted form — a no-approval form sent in from In Process — is filed the same way.)
+  const isDecided = entry ? (!['pending', 'in_process'].includes(entry.status || 'pending') || approvals.some(a => a.status && a.status !== 'pending')) : false
   const canEdit = (() => {
     if (!entry || isDecided || fromPending) return false
     if (isAdminOverride) return true

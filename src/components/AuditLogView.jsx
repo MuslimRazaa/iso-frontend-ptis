@@ -9,7 +9,7 @@ import PaginationBar from './PaginationBar'
 import StyledSelect from './StyledSelect'
 import SearchableSelect from './SearchableSelect'
 import StyledDatePicker from './StyledDatePicker'
-import { formatDateTime } from '../utils/dateFormat'
+import { formatDate, formatDateTime } from '../utils/dateFormat'
 
 // One viewer, reused by JLR and ISO Forms: an audit row is the same shape
 // (who, did what, to what, when) regardless of which module it came from, and
@@ -41,11 +41,99 @@ const inputStyle = {
   fontFamily: 'inherit', transition: 'all 0.2s ease',
 }
 
-// Turns a row's `details` JSON into one readable line, without the viewer
+// What happened to one field, in the words a person uses: a value put into an empty field was
+// ADDED, a value that replaced another was CHANGED, and a value taken out was REMOVED.
+const KIND_STYLE = {
+  added:   { label: 'Added',   bg: '#e7f6ec', color: '#1a7f4e' },
+  changed: { label: 'Changed', bg: '#fff7e6', color: '#b54708' },
+  removed: { label: 'Removed', bg: '#fdecea', color: '#b42318' },
+}
+const showValue = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? formatDate(v, v) : String(v ?? ''))
+const isBlank = (v) => { const t = String(v ?? '').trim(); return !t || t === '—' }
+
+// A row's field lines as { label, kind, from, to }. Newer rows store them that way; older ones stored
+// "Label: old → new" text, which is read back here so they also say Added / Removed instead of
+// calling the first filling of an empty field a change. (Those older values were cut at 60
+// characters when they were saved, so only the part that was kept can be shown.)
+function fieldLines(row) {
+  const d = row.details
+  if (!d || typeof d !== 'object') return null
+  if (Array.isArray(d.fields) && d.fields.length) return d.fields
+  if (row.action === 'update' && Array.isArray(d.changedFields) && d.changedFields.length) {
+    const lines = d.changedFields.map(line => {
+      const m = /^([^:]+): ([\s\S]*) → ([\s\S]*)$/.exec(String(line))
+      if (!m) return { text: String(line) }
+      const [, label, from, to] = m
+      const kind = isBlank(from) ? 'added' : (isBlank(to) ? 'removed' : 'changed')
+      return { label, kind, from: isBlank(from) ? '' : from, to: isBlank(to) ? '' : to }
+    })
+    // JLR's status is worked out by the system and cannot be emptied by anyone. Older saves compared it
+    // with a blank sent by the form and recorded a false "Status: Completed → —" on almost every edit;
+    // those lines are left out rather than shown as the status being removed.
+    const real = row.module === 'jlr' ? lines.filter(f => !(f.label === 'Status' && f.kind === 'removed')) : lines
+    return real.length ? real : [{ text: 'Saved with no field changes' }]
+  }
+  return null
+}
+
+const lineText = (f) => {
+  if (f.text) return f.text
+  if (f.note) return `${f.label}: ${f.note}`
+  if (f.kind === 'added') return `${f.label}: added "${showValue(f.to)}"`
+  if (f.kind === 'removed') return `${f.label}: removed (was "${showValue(f.from)}")`
+  return `${f.label}: changed from "${showValue(f.from)}" to "${showValue(f.to)}"`
+}
+
+const SHOWN_AT_FIRST = 4
+
+// The Details cell: one line per field, each with what happened to it and the full text.
+function DetailsCell({ row }) {
+  const [open, setOpen] = useState(false)
+  const lines = fieldLines(row)
+  if (!lines) return summariseDetails(row)
+  const shown = open ? lines : lines.slice(0, SHOWN_AT_FIRST)
+  const valueStyle = { color: '#14141c', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }
+  return (
+    <div style={{ display: 'grid', gap: 6, minWidth: 260 }}>
+      {shown.map((f, i) => {
+        if (f.text) return <div key={i} style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{f.text}</div>
+        const k = KIND_STYLE[f.kind] || KIND_STYLE.changed
+        return (
+          <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+            <span style={{ flexShrink: 0, padding: '1px 8px', borderRadius: 999, fontSize: 11, fontWeight: 700, background: k.bg, color: k.color, marginTop: 1 }}>{k.label}</span>
+            <div style={{ minWidth: 0 }}>
+              <span style={{ fontWeight: 700, color: '#44444f' }}>{f.label}: </span>
+              {f.note && <span style={valueStyle}>{f.note}</span>}
+              {!f.note && f.kind === 'added' &&<span style={valueStyle}>{showValue(f.to)}</span>}
+              {!f.note && f.kind === 'removed' && <span style={{ ...valueStyle, color: '#9a9aaa', textDecoration: 'line-through' }}>{showValue(f.from)}</span>}
+              {!f.note && f.kind === 'changed' && (
+                <>
+                  <span style={{ ...valueStyle, color: '#9a9aaa', textDecoration: 'line-through' }}>{showValue(f.from)}</span>
+                  <span style={{ color: '#9a9aaa', margin: '0 6px' }}>→</span>
+                  <span style={valueStyle}>{showValue(f.to)}</span>
+                </>
+              )}
+            </div>
+          </div>
+        )
+      })}
+      {lines.length > SHOWN_AT_FIRST && (
+        <button type="button" onClick={() => setOpen(o => !o)}
+          style={{ justifySelf: 'start', background: 'none', border: 'none', padding: 0, color: '#d7263d', fontWeight: 600, fontSize: 12.5, cursor: 'pointer' }}>
+          {open ? 'Show less' : `Show all ${lines.length} fields`}
+        </button>
+      )}
+    </div>
+  )
+}
+
+// Turns a row's `details` JSON into readable text (the exports), without the viewer
 // needing to know the shape every different action produces it in.
 function summariseDetails(row) {
   const d = row.details
   if (!d || typeof d !== 'object') return ''
+  const lines = fieldLines(row)
+  if (lines) return lines.map(lineText).join('\n')
   // The field is still named `changedFields` in the data a create action logs
   // (same shape as an update, just describing the new record instead of a
   // diff) — "Changed: Score 90%, Status Pass" reads as if something was
@@ -365,7 +453,7 @@ const AuditLogView = forwardRef(function AuditLogView(
                     <div style={{ fontSize: 12, color: '#9a9aaa' }}>{ENTITY_LABEL[row.entity_type] || row.entity_type}</div>
                   </td>
                   <td style={{ padding: '14px 20px', color: '#595966' }}>{row.actor_name || row.actor_id || '—'}</td>
-                  <td style={{ padding: '14px 20px', color: '#7a7a8c', fontSize: 13 }}>{summariseDetails(row)}</td>
+                  <td style={{ padding: '14px 20px', color: '#7a7a8c', fontSize: 13 }}><DetailsCell row={row} /></td>
                 </tr>
               ))}
             </tbody>

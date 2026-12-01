@@ -20,7 +20,7 @@ const th = {
 const td = { padding: '4px 6px', borderBottom: '1px solid #ececf0', borderRight: '1px solid #f0f0f4', verticalAlign: 'middle' }
 
 const isWideField = (field) =>
-  field.type === 'textarea' || field.type === 'checkbox-group' || field.type === 'radio' || field.type === 'employee-multi'
+  field.type === 'textarea' || field.type === 'ruled' || field.type === 'checkbox-group' || field.type === 'radio' || field.type === 'employee-multi'
 
 function FormLayoutView({ fields, renderField, renderCell }) {
   const layout = useMemo(() => layoutFields(fields), [fields])
