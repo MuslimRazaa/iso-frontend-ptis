@@ -24,6 +24,9 @@ export const FIELD_TYPES = [
   // Picker (or of whoever is logged in, when the form has none).
   { value: 'designation',    label: 'Designation (filled from the Employee Picker)' },
   { value: 'employee-multi', label: 'Employee Picker (multiple employees)' },
+  // The S.No of a register row: nobody types it. It shows the row's number as soon as anything is
+  // filled in on that row, and stays blank while the row is empty.
+  { value: 'serial',         label: 'S.No (numbers the row automatically)' },
   // Placed where the form asks for a signature. Nobody types it: the app stamps
   // the name of whoever completed that part of the form and the time they did,
   // which is what a controlled document needs in place of a written signature.

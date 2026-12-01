@@ -18,7 +18,7 @@ import { MdOutlineHealthAndSafety } from 'react-icons/md'
 import {
   Plus, RefreshCw, Upload, Trash2, Search, Calendar, AlertTriangle, X,
   ClipboardList, CheckCircle2, Clock, CircleDashed, Pencil, Download, FileSpreadsheet,
-  ChevronRight, ChevronDown, Users
+  ChevronRight, ChevronDown, Users, MapPin, Building2
 } from 'lucide-react'
 import { formatDate } from '../../utils/dateFormat'
 
@@ -332,13 +332,13 @@ const paperworkOf = (e) => {
 }
 const PAPERWORK_TONES = {
   'In Field': { bg: '#fff7e6', color: '#b54708', border: '#ffe0b2' },
-  'At Office': { bg: '#e7f6ec', color: '#1a7f4e', border: '#bfe6cc' },
+  'At Office': { bg: '#e3f4f7', color: '#0e7490', border: '#b3dde6' },
 }
 const PaperworkBadge = ({ value }) => {
   const t = PAPERWORK_TONES[value]
   if (!t) return <span style={{ color: '#c0c0cc' }}>—</span>
   return (
-    <span title={value === 'In Field' ? 'The job has ended and no department has filled in its part yet' : 'A department has started on this job\'s paperwork'}
+    <span title={value === 'In Field' ? 'The job has ended and no department has filled in its part yet' : 'A department has started on this work order, so it has reached the office'}
       style={{ display: 'inline-block', padding: '3px 10px', borderRadius: 999, fontSize: 11.5, fontWeight: 700, whiteSpace: 'nowrap', background: t.bg, color: t.color, border: '1px solid ' + t.border }}>
       {value}
     </span>
@@ -768,7 +768,7 @@ function JobLogDescription() {
   // regions, statuses) come alongside it.
   const [entries, setEntries] = useState([])
   const [serverTotal, setServerTotal] = useState(0)
-  const [serverStats, setServerStats] = useState({ total: 0, completed: 0, inProgress: 0, incomplete: 0 })
+  const [serverStats, setServerStats] = useState({ total: 0, completed: 0, inProgress: 0, incomplete: 0, inField: 0, atOffice: 0 })
   const [serverMeta, setServerMeta] = useState({ count: 0, maxSNo: 0, sources: [], statuses: [] })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -876,8 +876,10 @@ function JobLogDescription() {
   // spelled in the register, and resolves it once statusOptions is ready below.
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedStatusToken = searchParams.get('status')
+  const requestedWol = searchParams.get('wol')
   const [statusFilter, setStatusFilter] = useState('all')
   const [sourceFilter, setSourceFilter] = useState('all')
+  const [wolFilter, setWolFilter] = useState('all') // WOL: all | In Field | At Office
   // A department's view: every entry stays, but Completed / Incomplete (cards and filter) follow that
   // department's own part — filled = Completed, something blank = Incomplete.
   const [deptFilter, setDeptFilter] = useState('all')
@@ -971,7 +973,7 @@ function JobLogDescription() {
   const queryRef = useRef(null)
   queryRef.current = {
     page: currentPage, search: debouncedSearch, status: statusFilter, source: sourceFilter,
-    sort: sortBy, from: dateFrom, to: dateTo, dept: deptFilter,
+    sort: sortBy, from: dateFrom, to: dateTo, dept: deptFilter, wol: wolFilter,
   }
   const filterParams = (q) => {
     const params = {}
@@ -979,13 +981,14 @@ function JobLogDescription() {
     if (q.search) params.search = q.search
     if (q.status && q.status !== 'all') params.status = q.status === STATUS_PENDING_ANY ? 'pending' : q.status
     if (q.source && q.source !== 'all') params.source = q.source
+    if (q.wol && q.wol !== 'all') params.wol = q.wol
     if (q.from) params.from = q.from
     if (q.to) params.to = q.to
     if (q.sort) params.sort = q.sort
     return params
   }
   useEffect(() => { setSelectedIds(new Set()) },
-    [currentPage, debouncedSearch, statusFilter, sourceFilter, deptFilter, dateFrom, dateTo, sortBy])
+    [currentPage, debouncedSearch, statusFilter, sourceFilter, wolFilter, deptFilter, dateFrom, dateTo, sortBy])
   const fetchSeq = useRef(0)
   const loadedOnce = useRef(false)
   const fetchEntries = useCallback(async () => {
@@ -1002,7 +1005,7 @@ function JobLogDescription() {
       if (seq !== fetchSeq.current) return // a newer request is on its way
       setEntries((json.data ?? []).map(fromDB))
       setServerTotal(json.total ?? 0)
-      setServerStats(json.stats ?? { total: 0, completed: 0, inProgress: 0, incomplete: 0 })
+      setServerStats(json.stats ?? { total: 0, completed: 0, inProgress: 0, incomplete: 0, inField: 0, atOffice: 0 })
       setServerMeta(json.meta ?? { count: 0, maxSNo: 0, sources: [], statuses: [] })
       if (json.page && json.page !== q.page) setCurrentPage(json.page)
       loadedOnce.current = true
@@ -1015,7 +1018,7 @@ function JobLogDescription() {
 
   // Reload when the page or any filter changes. A filter change goes back to page 1
   // first (that change reloads), so it does not ask for a page that may not exist.
-  const filterKey = [debouncedSearch, statusFilter, sourceFilter, sortBy, dateFrom, dateTo, deptFilter].join('\u0001')
+  const filterKey = [debouncedSearch, statusFilter, sourceFilter, wolFilter, sortBy, dateFrom, dateTo, deptFilter].join('\u0001')
   const prevFilterKey = useRef(filterKey)
   useEffect(() => {
     if (prevFilterKey.current !== filterKey) {
@@ -1210,6 +1213,11 @@ function JobLogDescription() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestedStatusToken, statusOptions])
 
+  // An Overview WOL card arrives as ?wol=In Field / At Office.
+  useEffect(() => {
+    if (requestedWol === 'In Field' || requestedWol === 'At Office') setWolFilter(requestedWol)
+  }, [requestedWol])
+
   // The sidebar's "Add New Entry" shortcut arrives as ?add=1 — wait for
   // entries to load first so nextSerial (used to pre-fill S#) is correct,
   // then open the modal once and drop the param so a refresh doesn't reopen it.
@@ -1236,7 +1244,7 @@ function JobLogDescription() {
   // Export button switches to "Export by Filter" and exports exactly the rows
   // the user is currently looking at, bypassing the date-range modal.
   const hasActiveFilters =
-    searchTerm.trim() !== '' || statusFilter !== 'all' || sourceFilter !== 'all' || deptFilter !== 'all' ||
+    searchTerm.trim() !== '' || statusFilter !== 'all' || sourceFilter !== 'all' || wolFilter !== 'all' || deptFilter !== 'all' ||
     dateFrom !== '' || dateTo !== ''
 
   const handleExportClick = async () => {
@@ -1677,23 +1685,28 @@ function JobLogDescription() {
   const applyStatusFilter = (value) => {
     setStatusFilter(prev => (prev === value ? 'all' : value))
   }
-  const statusCardActive = (value) => statusFilter === value
+  const applyWolFilter = (value) => setWolFilter(prev => (prev === value ? 'all' : value))
   const anyStatusPicked = statusFilter !== 'all'
+  const anyWolPicked = wolFilter !== 'all'
 
-  const StatCard = ({ accent, label, value, Icon, filterValue }) => {
-    const clickable = filterValue !== undefined
-    const active = clickable && statusCardActive(filterValue)
-    const dimmed = clickable && anyStatusPicked && !active
+  // A card is either a status card (filterValue) or a WOL card (wolValue). With any card picked
+  // (of either kind) every card that is not picked greys out.
+  const StatCard = ({ accent, label, value, Icon, filterValue, wolValue }) => {
+    const isWol = wolValue !== undefined
+    const clickable = filterValue !== undefined || isWol
+    const active = clickable && (isWol ? wolFilter === wolValue : statusFilter === filterValue)
+    const dimmed = clickable && (anyStatusPicked || anyWolPicked) && !active
     return (
     <div
-      onClick={clickable ? () => applyStatusFilter(filterValue) : undefined}
+      onClick={clickable ? () => (isWol ? applyWolFilter(wolValue) : applyStatusFilter(filterValue)) : undefined}
       title={clickable ? `Show only ${label}` : undefined}
       style={{
-      flex: '1 1 180px',
+      flex: '1 1 0',
+      minWidth: 0,
       background: T.statCardBg,
       border: active ? `2px solid ${accent}` : T.statBorderFn(accent),
       borderRadius: 20,
-      padding: 24,
+      padding: '24px 18px',
       minHeight: 140,
       boxSizing: 'border-box',
       display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 4,
@@ -1904,7 +1917,7 @@ function JobLogDescription() {
 
       {/* ══ STATS BAR ═════════════════════════════════════════ */}
       <div style={{
-        display: 'flex', gap: 16, flexWrap: 'wrap',
+        display: 'flex', gap: 14, flexWrap: 'nowrap',
         padding: '18px 32px',
         background: T.filtersBg,
         borderBottom: T.bannerBorder,
@@ -1913,6 +1926,8 @@ function JobLogDescription() {
         <StatCard accent="#1d814c" Icon={CheckCircle2} label="Completed" value={stats.completed} filterValue={statusValueFor('completed')} />
         <StatCard accent="#c87e1c" Icon={Clock} label="In Progress" value={stats.inProgress} filterValue={statusValueFor('in progress')} />
         <StatCard accent="#d32f2f" Icon={CircleDashed} label="Incomplete" value={stats.incomplete} filterValue={statusValueFor('incomplete')} />
+        <StatCard accent="#b54708" Icon={MapPin} label="WOL · In Field" value={stats.inField ?? 0} wolValue="In Field" />
+        <StatCard accent="#0e7490" Icon={Building2} label="WOL · At Office" value={stats.atOffice ?? 0} wolValue="At Office" />
       </div>
 
       {/* ══ FILTERS ═══════════════════════════════════════════ */}
@@ -1965,6 +1980,16 @@ function JobLogDescription() {
           emptyOptionLabel="All Regions"
           emptyOptionValue="all"
         />
+        {/* WOL filter — where a finished work order is */}
+        <StyledSelect
+          style={{ ...inputStyle, minWidth: 140, cursor: 'pointer' }}
+          value={wolFilter}
+          onChange={setWolFilter}
+          options={[]}
+          extraOptions={[{ value: 'In Field', label: 'In Field' }, { value: 'At Office', label: 'At Office' }]}
+          emptyOptionLabel="All WOL"
+          emptyOptionValue="all"
+        />
         {/* Sort */}
         <StyledSelect
           style={{ ...inputStyle, minWidth: 180, cursor: 'pointer' }}
@@ -1993,7 +2018,7 @@ function JobLogDescription() {
         {/* Clear */}
         <ClearFilterButton
           visible={hasActiveFilters}
-          onClick={() => { setSearchTerm(''); setStatusFilter('all'); setSourceFilter('all'); setDeptFilter('all'); setDateFrom(''); setDateTo(''); setSortBy('entryDesc') }}
+          onClick={() => { setSearchTerm(''); setStatusFilter('all'); setSourceFilter('all'); setWolFilter('all'); setDeptFilter('all'); setDateFrom(''); setDateTo(''); setSortBy('entryDesc') }}
         />
       </div>
 
@@ -2053,7 +2078,7 @@ function JobLogDescription() {
                   <th>Inspector Name</th><th>Inspector Team</th><th>Reference</th>
                   <th>Location</th><th>Nature of Job</th>
                   <th>Job Start</th><th>Job End</th>
-                  <th title="Where the job's papers are once it has ended: In Field until a department other than Operations fills in any of its fields, then At Office">Paperwork</th>
+                  <th title="Where the work order is once the job has ended: In Field until a department other than Operations fills in any of its fields, then At Office">WOL</th>
                   <th>Vehicle Plate</th>
                   <th title="Days on job">Days</th>
                   <th title="Calculated days (start→end)">Calc. Days</th>
@@ -2096,7 +2121,7 @@ function JobLogDescription() {
                         <ClipboardList size={44} color="#b9c0cf" />
                         <span style={{ fontSize: 16, fontWeight: 700, color: '#1f1f27' }}>No job log entries found</span>
                         <span style={{ fontSize: 14, color: '#7a7a8c' }}>
-                          {searchTerm || statusFilter !== 'all' || sourceFilter !== 'all' || deptFilter !== 'all'
+                          {searchTerm || statusFilter !== 'all' || sourceFilter !== 'all' || wolFilter !== 'all' || deptFilter !== 'all'
                             ? 'Try adjusting your filters or search term.'
                             : 'Click "Add Entry" to create the first entry, or import a CSV.'}
                         </span>
@@ -2471,10 +2496,10 @@ function JobLogDescription() {
                       onChange={e => handleModalChange('reference', e.target.value)} />
                   )}
                 </label>
-                <label><span>Paperwork (auto)</span>
+                <label><span>WOL (auto)</span>
                   <input type="text" readOnly value={paperworkOf(modalState)} placeholder="Shown once the job has ended"
                     title="In Field once the job has ended and no department other than Operations has filled in any of its fields; At Office as soon as one has"
-                    style={{ background: '#f4f4f7', cursor: 'not-allowed', fontWeight: 700, color: paperworkOf(modalState) === 'At Office' ? '#1a7f4e' : paperworkOf(modalState) === 'In Field' ? '#b54708' : '#aaa' }} /></label>
+                    style={{ background: '#f4f4f7', cursor: 'not-allowed', fontWeight: 700, color: paperworkOf(modalState) === 'At Office' ? '#0e7490' : paperworkOf(modalState) === 'In Field' ? '#b54708' : '#aaa' }} /></label>
               </div>
 
               <div className="form-row">
