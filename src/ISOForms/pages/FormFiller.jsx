@@ -6,7 +6,7 @@ import API_BASE_URL, { API_ENDPOINTS } from '../../config/api'
 import { Eye } from 'lucide-react'
 import DynamicField from '../components/DynamicField'
 import TemplatePreviewModal from '../components/TemplatePreviewModal'
-import { isFieldEmpty, signaturesToStamp, nowDateTimeValue, rowOfField, hasContent } from '../utils/fieldHelpers'
+import { isFieldEmpty, signaturesToStamp, nowDateTimeValue, rowOfField, hasContent, serialValues } from '../utils/fieldHelpers'
 import { SEED_TEMPLATES, SEED_VERSION, SEED_EMPLOYEES } from '../seedTemplates'
 import { ensureSeeded, getOfflineTemplates, getOfflineTemplate, addOfflineEntry } from '../utils/offlineStore'
 import { getCurrentEmployeeId } from '../utils/currentEmployee'
@@ -314,6 +314,12 @@ function FormFiller() {
       const mates = rowOfField(own, changed)
       for (const f of mates || []) if (f.type === 'datetime' && !next[k(f.id)]) next[k(f.id)] = nowDateTimeValue()
     }
+    // S.No boxes number their row once something is entered on it, and go blank again when it is emptied.
+    const allFields = template?.fields || []
+    if (allFields.some(f => f.type === 'serial')) {
+      const serials = serialValues(allFields, valuesForPage(next, allFields, activePage), activePage)
+      for (const [id, v] of Object.entries(serials)) { if (v) next[k(id)] = v; else delete next[k(id)] }
+    }
     return next
   })
 
@@ -362,7 +368,18 @@ function FormFiller() {
   const addPage = () => {
     if (pageCount >= 20) { showToast('A form can have at most 20 pages.', 'error'); return }
     const n = pageCount + 1
-    setValues(prev => ({ ...prev, [PAGES_KEY]: String(n) }))
+    setValues(prev => {
+      const next = { ...prev, [PAGES_KEY]: String(n) }
+      // The new page starts with what the first page already says outside its table (date, venue, type of
+      // training …): only the register rows are for new entries. Signatures and S.No are never copied.
+      const own = (template?.fields || []).filter(f => (f.owner || 'requester') === 'requester')
+      const hasRows = own.some(f => rowOfField(own, f))
+      for (const f of hasRows ? own : []) {
+        if (['signature', 'serial'].includes(f.type) || rowOfField(own, f)) continue
+        if (hasContent(prev[f.id]) && next[pageKey(f.id, n)] === undefined) next[pageKey(f.id, n)] = prev[f.id]
+      }
+      return next
+    })
     setActivePage(n)
   }
   // The values with one page taken out: the pages after it move up one.
@@ -442,6 +459,11 @@ function FormFiller() {
     const signedValues = { ...values }
     // A row left completely empty is not signed. Each page is signed on its own.
     for (let page = 1; page <= pageCount; page++) {
+      // The S.No of every row that has something in it (also rows filled by a location list).
+      for (const [id, v] of Object.entries(serialValues(template.fields, valuesForPage(values, template.fields, page), page))) {
+        const key = pageKey(id, page)
+        if (v) signedValues[key] = v; else delete signedValues[key]
+      }
       const toStamp = signaturesToStamp(template.fields, valuesForPage(values, template.fields, page))
       for (const field of template.fields) {
         if (field.type !== 'signature' || !toStamp.has(field.id)) continue
@@ -450,7 +472,12 @@ function FormFiller() {
       }
     }
     // Pages after the first with nothing written on them are left out (no blank pages in the PDF).
-    const finalValues = compactPages(signedValues, template.fields, (f, v) => !isFieldEmpty(f, v))
+    // In a form with register rows, an extra page counts only when one of its rows was filled in (the header
+    // values it was started with do not make it a page of its own).
+    const rowFields = template.fields.filter(f => (f.owner || 'requester') === 'requester')
+    const hasRows = rowFields.some(f => rowOfField(rowFields, f))
+    const finalValues = compactPages(signedValues, template.fields, (f, v) =>
+      !isFieldEmpty(f, v) && f.type !== 'serial' && (!hasRows || Boolean(rowOfField(rowFields, f))))
 
     // ── Revising an existing form ───────────────────────────────────────────
     // No offline fallback here: the form already exists on the server, so a

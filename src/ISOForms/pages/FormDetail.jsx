@@ -12,7 +12,7 @@ import { downloadFilledPdf, fillOriginalPdf } from '../pdf/fillOriginalPdf'
 import { X } from 'lucide-react'
 import { PDFDocument } from 'pdf-lib'
 import { base64ToBytes } from '../utils/base64'
-import { pageCountOf } from '../utils/formPages'
+import { pageCountOf, pageKey } from '../utils/formPages'
 import { SEED_EMPLOYEES } from '../seedTemplates'
 import { viewAttachment, downloadAttachment } from '../utils/attachments'
 import { formatDateTime } from '../../utils/dateFormat'
@@ -200,9 +200,10 @@ function FormDetail() {
   const layoutFieldList = useMemo(() => (template?.fields || []).filter(f =>
     (f.owner || 'requester') === 'requester' || approvals.some(a => a.role_key === f.owner)), [template, approvals])
   const roleOf = (field) => ((field.owner || 'requester') === 'requester' ? null : approvals.find(a => a.role_key === field.owner))
-  const valueOf = (field) => {
+  // `page`: a form with more than one page keeps each page's answers under their own keys (see formPages.js).
+  const valueOf = (field, page = 1) => {
     const role = roleOf(field)
-    return role ? (approverValuesByRole[role.role_key] || {})[field.id] : formValues[field.id]
+    return role ? (approverValuesByRole[role.role_key] || {})[field.id] : formValues[pageKey(field.id, page)]
   }
   // An approver fills their own role's fields while that role is still undecided.
   // An "Approved by"-style employee field already set to the approver chosen when
@@ -214,13 +215,13 @@ function FormDetail() {
     return !(field.type === 'employee' && APPROVER_FIELD.test(field.label || '') &&
       role.approver_employee_id != null && idsOf(role).includes(String(v || '')))
   }
-  const fieldInput = (field, compact) => {
+  const fieldInput = (field, compact, page = 1) => {
     const role = roleOf(field)
     const editable = canEditField(field)
     return (
       <DynamicField
         field={field}
-        value={valueOf(field)}
+        value={valueOf(field, page)}
         readOnly={!editable}
         onChange={editable ? (val) => setApproverValue(role.role_key, field.id, val) : undefined}
         employees={employees}
@@ -581,7 +582,7 @@ function FormDetail() {
       {/* The whole form laid out like the printed one: what the requester filled in, and
           in their own places the parts each approver fills — editable for the approver
           whose turn it is, read-only for everyone else. */}
-      <h3 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 700 }}>Form Details</h3>
+      <h3 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 700 }}>Form Details{pageTotal > 1 ? ' — Page 1' : ''}</h3>
       {template ? (
         <FormLayoutView
           fields={layoutFieldList}
@@ -605,6 +606,23 @@ function FormDetail() {
           <p style={{ margin: 0, fontSize: 13, color: '#7a7a8c' }}>Template details unavailable.</p>
         </article>
       )}
+
+      {/* The other pages of a form that has more than one: the requester's part of each, as filled in. */}
+      {template && pageTotal > 1 && Array.from({ length: pageTotal - 1 }, (_, i) => i + 2).map(page => (
+        <div key={page}>
+          <h3 style={{ margin: '8px 0 12px', fontSize: 16, fontWeight: 700 }}>Form Details — Page {page}</h3>
+          <FormLayoutView
+            fields={layoutFieldList.filter(f => (f.owner || 'requester') === 'requester')}
+            renderField={(field) => (
+              <>
+                <div style={{ fontSize: 12, color: '#7a7a8c', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>{field.label}</div>
+                {fieldInput(field, false, page)}
+              </>
+            )}
+            renderCell={(field) => fieldInput(field, true, page)}
+          />
+        </div>
+      ))}
 
       {approvals.map(approval => {
         const roleFields = fieldsForRole(approval.role_key)

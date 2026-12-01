@@ -94,6 +94,65 @@ export const rowOfField = (fields, field) => {
  * before rows were stamped one at a time carry them in every row, used or not, so the
  * completed PDF leaves them out (and dashes them) rather than show unused rows as signed.
  */
+/**
+ * The S.No fields' values for one page: a row's number once anything has been entered on that row, blank
+ * while it is empty. A row is the fields on the same printed line (see rowOfField), or failing that the
+ * fields within a few points of the S.No box on the page. The number is the one in the field's own
+ * "Row N — …" name, else its place from the top among the page's S.No boxes in the same column.
+ * Returns { fieldId: '3' | '' } for every S.No field. `values` is that page's values, by field id.
+ * `page` is the entry page (1 = first): a form given more pages carries on counting, table by table,
+ * so a table of 21 rows on page 1 starts page 2 at 22.
+ */
+export const serialValues = (fields, values, page = 1) => {
+  const serials = fields.filter(f => f.type === 'serial')
+  if (!serials.length) return {}
+  const midY = (c) => Number(c.y) + (Number(c.height) || 0) / 2
+  const entered = (x) => !['serial', 'datetime', 'signature', 'designation'].includes(x.type) && hasContent(values[x.id])
+  const out = {}
+  // Each table counts on its own: the S.No boxes of one column, from the top down, make a table, and a new
+  // table starts where the numbering starts over (a second "Row 1") or the boxes are far apart. A form given
+  // more pages carries each table on from where it ended on the page before (21 rows → page 2 starts at 22).
+  const rowNo = (f) => { const m = ROW_NUMBER.exec(String(f.label || '')); return m ? Number(m[1]) : null }
+  const tableOf = new Map()   // field -> { list, index }
+  const placed = serials.filter(f => f.pdfCoords && Number.isFinite(Number(f.pdfCoords.y)))
+  const columns = []
+  for (const f of placed) {
+    const col = columns.find(c => c.page === f.pdfCoords.page && Math.abs(c.x - Number(f.pdfCoords.x)) <= 10)
+    if (col) col.list.push(f); else columns.push({ page: f.pdfCoords.page, x: Number(f.pdfCoords.x), list: [f] })
+  }
+  for (const col of columns) {
+    col.list.sort((a, b) => Number(b.pdfCoords.y) - Number(a.pdfCoords.y))
+    const gaps = col.list.slice(1).map((f, i) => Number(col.list[i].pdfCoords.y) - Number(f.pdfCoords.y)).filter(g => g > 0)
+    const pitch = gaps.length ? Math.min(...gaps) : 0
+    let table = []
+    const close = () => { table.forEach((f, i) => tableOf.set(f, { list: table, index: i })); table = [] }
+    col.list.forEach((f, i) => {
+      const prev = col.list[i - 1]
+      const restart = prev && (
+        (rowNo(f) !== null && rowNo(prev) !== null && rowNo(f) <= rowNo(prev)) ||
+        (pitch > 0 && Number(prev.pdfCoords.y) - Number(f.pdfCoords.y) > pitch * 2.5))
+      if (restart) close()
+      table.push(f)
+    })
+    close()
+  }
+  for (const f of serials) {
+    const own = tableOf.get(f) || { list: serials, index: Math.max(0, serials.indexOf(f)) }
+    const offset = Math.max(0, page - 1) * own.list.length
+    let mates = rowOfField(fields, f)
+    if (!mates) {
+      const at = f.pdfCoords
+      mates = at && Number.isFinite(Number(at.y))
+        ? fields.filter(x => x.pdfCoords && x.pdfCoords.page === at.page && Number.isFinite(Number(x.pdfCoords.y)) && Math.abs(midY(x.pdfCoords) - midY(at)) <= 8)
+        : []
+    }
+    if (!mates.some(entered)) { out[f.id] = ''; continue }
+    const n = rowNo(f)
+    out[f.id] = String((n !== null ? n : own.index + 1) + offset)
+  }
+  return out
+}
+
 export const selfStampedBlanks = (fields, values) => {
   const blank = new Set()
   for (const row of numberedRows(fields)) {

@@ -127,6 +127,9 @@ function DynamicField({ field, value, onChange, readOnly, employees = [], signer
           style={{ ...inputStyle, cursor: 'pointer' }}
         />
       )
+    case 'serial':
+      // Numbered by the form itself once something is entered on the row; nobody types it.
+      return <input type="text" readOnly value={value ?? ''} placeholder="Auto" tabIndex={-1} style={{ ...inputStyle, background: '#f4f4f7', cursor: 'not-allowed', fontWeight: 700 }} />
     case 'designation':
       // Follows the person picked in the form's Employee Picker; typed over only when
       // that person has no designation on record.
