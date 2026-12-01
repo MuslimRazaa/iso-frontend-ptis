@@ -219,8 +219,16 @@ const drawFieldValue = (page, coords, text, font) => {
   const { size, lines } = layoutText(text, font, startSize, maxWidth, height)
   const lineHeight = size * LINE
 
-  // Lay out from the top of the box downward.
-  let baseline = y + height - size
+  // Vertical position: from the top of the box downward (the default); "Middle" puts the lines as one block
+  // in the middle of the box (a capital letter is about 0.7 of the size tall, so its middle is 0.35 above
+  // the baseline); "Bottom" sits the last line on the bottom of the box.
+  const blockH = lines.length * lineHeight
+  const blockTop = coords.valign === 'middle' ? y + (height + blockH) / 2
+    : coords.valign === 'bottom' ? y + blockH + 1.5
+    : y + height
+  let baseline = coords.valign === 'middle' ? blockTop - lineHeight / 2 - size * 0.35
+    : coords.valign === 'bottom' ? y + 1.5 + (lines.length - 1) * lineHeight
+    : y + height - size
   for (const line of lines) {
     if (line) {
       const textWidth = font.widthOfTextAtSize(line, size)

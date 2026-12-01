@@ -895,6 +895,7 @@ function FieldPositionEditor({ pdfBase64, fields, approvalRoles, onSave, onClose
           height: ca.height,
           fontSize: ca.fontSize ?? undefined,
           align: ca.align,
+          valign: ca.valign,
           pageWidth: ca.pageWidth,
           pageHeight: ca.pageHeight,
         },
@@ -1322,6 +1323,19 @@ function FieldPositionEditor({ pdfBase64, fields, approvalRoles, onSave, onClose
                       )
                     })}
                   </div>
+                  <div style={{ fontWeight: 700, marginBottom: 6 }}>Text position up / down</div>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+                    {[['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']].map(([value, label]) => {
+                      const on = localFields.filter(f => selectedIds.includes(f.id)).every(f => (f.pdfCoords?.valign || 'top') === value)
+                      return (
+                        <button key={value} type="button"
+                          onClick={() => patchMany(Object.fromEntries(selectedIds.map(id => [id, { valign: value }])))}
+                          style={{ ...S.smallGhostBtn, ...(on ? { background: '#274690', color: '#fff', borderColor: '#274690' } : null) }}>
+                          {label}
+                        </button>
+                      )
+                    })}
+                  </div>
                   <div style={{ fontWeight: 700, marginBottom: 6 }}>Line up the boxes</div>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     {[
@@ -1480,6 +1494,18 @@ function FieldPositionEditor({ pdfBase64, fields, approvalRoles, onSave, onClose
                     { value: 'left', label: 'Left' },
                     { value: 'center', label: 'Center' },
                     { value: 'right', label: 'Right' },
+                  ]}
+                  style={{ ...S.input, maxWidth: '100%', boxSizing: 'border-box' }}
+                />
+                <label style={S.label}>Text position (up / down)</label>
+                <StyledSelect
+                  value={selectedCoords.valign || 'top'}
+                  onChange={(v) => patchCoords(selected.id, { valign: v })}
+                  options={[]}
+                  extraOptions={[
+                    { value: 'top', label: 'Top of the box' },
+                    { value: 'middle', label: 'Middle of the box' },
+                    { value: 'bottom', label: 'Bottom of the box' },
                   ]}
                   style={{ ...S.input, maxWidth: '100%', boxSizing: 'border-box' }}
                 />

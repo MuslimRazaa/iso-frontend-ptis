@@ -73,7 +73,7 @@ function FormFiller() {
   const [decidedRoles, setDecidedRoles] = useState({})
   // A form can be changed while it waits for its approvers (Pending) or, when it needs none, while it is In Process.
   // Once any approver has approved or rejected it, or it has been Submitted, it is the filed record and no one edits it.
-  const editLocked = isEdit && Boolean(entry) && (!['pending', 'in_process'].includes(entry.status || 'pending') || (Array.isArray(entry.approvals) && entry.approvals.some(a => a.status && a.status !== 'pending')))
+  const editLocked = isEdit && Boolean(entry) && (!['pending', 'in_process'].includes(entry.status || 'pending') || (Array.isArray(entry.approvals) && entry.approvals.some(a => ['approved', 'rejected'].includes(a.status))))
   const lockedMessage = entry && entry.status === 'submitted'
     ? 'This form has already been submitted, so it can no longer be edited.'
     : 'This form has already been approved or rejected, so it can no longer be edited.'
@@ -129,7 +129,7 @@ function FormFiller() {
         const approvals = Array.isArray(json.approvals) ? json.approvals : []
         if (approvals.length) {
           setRoleApprovers(Object.fromEntries(approvals.map(a => [a.role_key, a.approver_employee_id != null ? String(a.approver_employee_id) : ''])))
-          setDecidedRoles(Object.fromEntries(approvals.filter(a => a.status !== 'pending').map(a => [a.role_key, true])))
+          setDecidedRoles(Object.fromEntries(approvals.filter(a => ['approved', 'rejected'].includes(a.status)).map(a => [a.role_key, true])))
         } else if (json.related_employee_id) {
           // Pre-migration entry with no approvals rows yet (shouldn't happen
           // once the backfill has run, but keeps this screen from breaking).

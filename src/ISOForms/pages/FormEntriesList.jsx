@@ -174,7 +174,7 @@ function FormEntriesList() {
   // (admins included) — and the Pending Approvals queue is for deciding, not editing.
   // (Submitted counts too: a no-approval form that was sent in from In Process is filed.)
   const isDecided = (entry) => !['pending', 'in_process'].includes(entry.status || 'pending')
-    || (Array.isArray(entry.approvals) && entry.approvals.some(a => a.status && a.status !== 'pending'))
+    || (Array.isArray(entry.approvals) && entry.approvals.some(a => ['approved', 'rejected'].includes(a.status)))
   const canEdit = (entry) => {
     if (pendingMine || isDecided(entry)) return false
     if (isAdmin) return true
