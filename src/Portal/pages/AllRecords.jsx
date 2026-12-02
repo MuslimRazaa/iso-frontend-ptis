@@ -235,7 +235,7 @@ function AllRecords() {
                     </td>
                     <td className="all-records-cell-remarks">{record.remarks}</td>
                     <td className="all-records-cell-customer">{record.customer}</td>
-                    <td className="all-records-cell-date-muted">{record.lastUpdated}</td>
+                    <td className="all-records-cell-date-muted">{formatDate(record.lastUpdated)}</td>
                     <td className="all-records-cell-pdf">
                       <button
                         type="button"

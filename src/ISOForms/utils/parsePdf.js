@@ -684,6 +684,16 @@ export async function parsePdf(file) {
   const inRatingCell = (page, r) => inRegisterTable(page, r.y + r.h / 2, r.x, r.w) || ratingGrids.some(g => g.page === page && g.rows.some((row, ri) =>
     [...row.cells, ...(g.extras || []).map(e => e.cells[ri])].some(c => c && r.x + r.w / 2 >= c.x && r.x + r.w / 2 <= c.x + c.w &&
       r.y + r.h / 2 >= c.y && r.y + r.h / 2 <= c.y + c.h)))
+  // The rest of a rating grid's frame: the empty label column beside its rows and the full-width rules
+  // between them. Only its marks are inputs; these must not turn up as boxes of their own.
+  const inRatingFrame = (page, r) => ratingGrids.some(g => {
+    if (g.page !== page) return false
+    const mid = r.y + r.h / 2
+    if (mid < g.bottom - 2 || mid > g.top + 8) return false
+    const cells = g.rows.flatMap(row => row.cells.filter(Boolean))
+    if (!cells.length) return false
+    return r.x + r.w >= Math.min(...cells.map(c => c.x)) - 4 && r.x <= Math.max(...cells.map(c => c.x + c.w)) + 4
+  })
   // A heading that ends in ":" over a numbered list ("1. failure to sound alarm …
   // 7. Others") is a choose-any question whose answers are the listed lines. The
   // numbers sit apart from their text and the list may run in two columns.
@@ -1251,7 +1261,7 @@ export async function parsePdf(file) {
     const items = pages[pageIdx] || []
     const sample = items[0]
     const regions = detectInputRegions(geom.rects || [], geom.hlines || [], items)
-      .filter(r => !inRatingCell(pageIdx, r))
+      .filter(r => !inRatingCell(pageIdx, r) && !inRatingFrame(pageIdx, r))
     if (!regions.length) return
 
     // Regions sharing a heading are rows of one column, so they are numbered
@@ -1284,11 +1294,19 @@ export async function parsePdf(file) {
         if (/^FM-\d{3}-\d{2}$/i.test(caption) || /^\d{1,2}-[A-Za-z]{3}-\d{2,4}$/.test(caption)) return
         // The letterhead read as one run ("Title Code Equipment Checklist FM-015-05",
         // "Issue Date Issue 30-Aug-2019"): printed on every form, never filled in.
-        if (/\bFM-\d{3}-\d{2}\b/i.test(caption) || /premier tubular/i.test(caption) ||
+        if (/\bFM-\d{3}-\d{2}\b/i.test(caption) || /pre[a-z]{3,4}r tubular/i.test(caption) || /tubular inspection service/i.test(caption) ||
             (/\bissue\b/i.test(caption) && /\b\d{1,2}-[A-Za-z]{3}-\d{2,4}\b/.test(caption))) return
         // A table's printed title in capitals ("POWER TOOLS/GENERAL EQUIPMENTS") over a
         // table with nothing else drawn on it is a heading, not something to fill in.
         if (isTableTitle(pageIdx, caption, region.x, region.w, region.y)) return
+
+        // A box named only by a sign ("PERCENTAGE OF CERTIFICATION [ ] = [ ]" leaves the "=" beside it) that
+        // sits on a field the label scan already read is that field, not a second one.
+        if (caption && !/[A-Za-z0-9]/.test(caption) && fields.some(f => {
+          const c = f.pdfCoords
+          return c && c.page === pageIdx && c.x < region.x + region.w && c.x + c.width > region.x &&
+            c.y < region.y + region.h && c.y + c.height > region.y
+        })) return
 
         let name = caption || `Field ${idx + 1}`
 
@@ -1417,6 +1435,8 @@ export async function parsePdf(file) {
   // read from the label scan) is the table's header, not a field.
   for (let i = fields.length - 1; i >= 0; i--) {
     if (/^f_(imported|area)_/.test(String(fields[i].id)) && String(fields[i].label).length > 110) fields.splice(i, 1)
+    // The company name printed over the form (spelled however the form spells it) is its heading, not a box.
+    else if (/^f_(imported|area)_/.test(String(fields[i].id)) && /tubular inspection service/i.test(String(fields[i].label))) fields.splice(i, 1)
   }
   const signoffFields = []
   geometry.forEach((geom, pageIdx) => {

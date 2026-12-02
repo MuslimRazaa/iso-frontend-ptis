@@ -26,6 +26,7 @@ const STAT_META = [
   // WOL: where a finished work order is (the entries page opens filtered by it).
   { key: 'inField',    label: 'WOL · In Field',  wol: 'In Field',  helper: 'Work orders still in the field', tone: 'warning' },
   { key: 'atOffice',   label: 'WOL · At Office', wol: 'At Office', helper: 'Work orders reached the office', tone: 'teal' },
+  { key: 'submitted',  label: 'WOL · Submitted to Client', wol: 'Submitted to Client', helper: 'Work orders submitted to the client', tone: 'indigo' },
 ]
 
 /* ── Module capability cards ─────────────────────────────── */
@@ -67,6 +68,7 @@ function JLRHome() {
     incomplete: stats?.incomplete ?? 0,
     inField:    stats?.inField ?? 0,
     atOffice:   stats?.atOffice ?? 0,
+    submitted:  stats?.submitted ?? 0,
   }
 
   const heroPills = [
@@ -188,7 +190,7 @@ function JLRHome() {
           margin: '0 0 16px', fontSize: 11, fontWeight: 700,
           textTransform: 'uppercase', letterSpacing: '0.15em', color: SUBTLE,
         }}>Quick Stats</p>
-        <section className="lms-stat-grid" style={{ gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 14 }}>
+        <section className="lms-stat-grid" style={{ gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 14 }}>
           {STAT_META.map(({ key, label, status, wol, helper, tone }) => (
             <Link
               key={key}

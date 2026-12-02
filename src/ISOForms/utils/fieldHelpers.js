@@ -35,6 +35,8 @@ export const nowDateTimeValue = () => {
 export const isFieldEmpty = (field, value) => {
   if (field.type === 'checkbox-group' || field.type === 'employee-multi') return !Array.isArray(value) || value.length === 0
   if (field.type === 'checkbox') return false
+  // The score is worked out from the ticked rows, never typed.
+  if (field.type === 'score') return false
   // A signature is stamped on submit / on decision, not typed, so it is never
   // the thing standing between someone and sending the form.
   if (field.type === 'signature') return false
@@ -94,6 +96,29 @@ export const rowOfField = (fields, field) => {
  * before rows were stamped one at a time carry them in every row, used or not, so the
  * completed PDF leaves them out (and dashes them) rather than show unused rows as signed.
  */
+// The points of a rating: Excellent 5, Good 4, Satisfactory 3, Unsatisfactory 0. Compared on letters only,
+// so "UN SATISFACTORY" and "Unsatisfactory" are the same answer.
+const RATING_POINTS = { excellent: 5, good: 4, satisfactory: 3, unsatisfactory: 0 }
+const ratingKey = (s) => String(s || '').toLowerCase().replace(/[^a-z]/g, '')
+const isRatingRow = (f) => (f.owner || 'requester') === 'requester' && f.type === 'radio'
+  && String(f.options || '').split(',').some(o => ratingKey(o) in RATING_POINTS)
+
+/**
+ * Score % boxes: the total of the ticked rating rows as a percentage of the most they could earn (5 points a row).
+ * It grows with each tick, so a form of 10 rows moves in steps of 2%. Blank until the first row is ticked.
+ * Returns { fieldId: '90%' | '' } for every Score field. `values` is that page's values, by field id.
+ */
+export const scoreValues = (fields, values) => {
+  const boxes = fields.filter(f => f.type === 'score')
+  if (!boxes.length) return {}
+  const rows = fields.filter(isRatingRow)
+  const ticked = rows.filter(r => ratingKey(values[r.id]) in RATING_POINTS)
+  const total = ticked.reduce((n, r) => n + RATING_POINTS[ratingKey(values[r.id])], 0)
+  const out = {}
+  for (const f of boxes) out[f.id] = rows.length && ticked.length ? `${Math.round((total / (rows.length * 5)) * 100)}%` : ''
+  return out
+}
+
 /**
  * The S.No fields' values for one page: a row's number once anything has been entered on that row, blank
  * while it is empty. A row is the fields on the same printed line (see rowOfField), or failing that the

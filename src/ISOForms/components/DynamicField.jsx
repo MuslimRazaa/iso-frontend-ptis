@@ -1,6 +1,7 @@
 import React from 'react'
 import { signatureLines } from '../utils/signature'
 import { formatDateTimeValue, formatTimeValue } from '../utils/fieldHelpers'
+import { formatDate } from '../../utils/dateFormat'
 import StyledSelect from '../../components/StyledSelect'
 import SearchableSelect from '../../components/SearchableSelect'
 import StyledDatePicker from '../../components/StyledDatePicker'
@@ -19,7 +20,7 @@ const BASE_INPUT = {
 // from Employee Management), to resolve a stored employee id to a name.
 // `signerName` is who a signature field signs as when its name is left blank —
 // the logged-in user, resolved by the page that owns the form.
-function DynamicField({ field, value, onChange, readOnly, employees = [], signerName = '', compact = false }) {
+function DynamicField({ field, value, onChange, readOnly, employees = [], signerName = '', compact = false, reviseSigned = false }) {
   // Inside a table cell the boxes are drawn small, like the cells of the printed form.
   const inputStyle = compact
     ? { ...BASE_INPUT, padding: '5px 7px', border: '1px solid #d6d6de', borderRadius: 6, fontSize: 13 }
@@ -47,6 +48,23 @@ function DynamicField({ field, value, onChange, readOnly, employees = [], signer
     // Already sealed — on a submitted form, or on one being revised. It reads
     // as the signature it is, and cannot be edited: revising a form corrects
     // what it says, it does not re-sign it.
+    // While revising (`reviseSigned`) the name of a sealed signature can be corrected; its date stays.
+    if (sealed && reviseSigned && !readOnly) {
+      return (
+        <div>
+          <input
+            type="text"
+            value={value?.name ?? ''}
+            placeholder="Name of the person signing"
+            onChange={(e) => onChange({ ...value, name: e.target.value })}
+            style={inputStyle}
+          />
+          <p style={{ margin: '6px 0 0', fontSize: 12, color: '#7a7a8c' }}>
+            {signatureLines(value)[1] ? `Signed ${signatureLines(value)[1]}. ` : ''}The name can be corrected; the date stays as it was.
+          </p>
+        </div>
+      )
+    }
     if (readOnly || sealed) {
       return (
         <div style={{ fontSize: 14, color: '#14141c', lineHeight: 1.35 }}>
@@ -97,6 +115,7 @@ function DynamicField({ field, value, onChange, readOnly, employees = [], signer
       })
       display = names.length ? names.join(', ') : '—'
     }
+    else if (field.type === 'date') display = formatDate(value) || (value ? String(value) : '—')
     else if (field.type === 'datetime') display = formatDateTimeValue(value) || '—'
     else if (field.type === 'time') display = formatTimeValue(value) || '—'
     else if (value !== undefined && value !== null && value !== '') display = String(value)
@@ -127,6 +146,9 @@ function DynamicField({ field, value, onChange, readOnly, employees = [], signer
           style={{ ...inputStyle, cursor: 'pointer' }}
         />
       )
+    case 'score':
+      // Worked out from the ticked rating rows; nobody types it.
+      return <input type="text" readOnly value={value ?? ''} placeholder="Auto" tabIndex={-1} style={{ ...inputStyle, background: '#f4f4f7', cursor: 'not-allowed', fontWeight: 700 }} />
     case 'serial':
       // Numbered by the form itself once something is entered on the row; nobody types it.
       return <input type="text" readOnly value={value ?? ''} placeholder="Auto" tabIndex={-1} style={{ ...inputStyle, background: '#f4f4f7', cursor: 'not-allowed', fontWeight: 700 }} />
