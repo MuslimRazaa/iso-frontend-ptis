@@ -8,6 +8,7 @@ import { SEED_TEMPLATES, SEED_VERSION } from '../seedTemplates'
 import { ensureSeeded, getOfflineTemplates, deleteOfflineTemplate } from '../utils/offlineStore'
 import { base64ToBytes } from '../utils/base64'
 import PaginationBar from '../../components/PaginationBar'
+import { formatDate } from '../../utils/dateFormat'
 import ClearFilterButton from '../../components/ClearFilterButton'
 import StyledSelect from '../../components/StyledSelect'
 import StyledDatePicker from '../../components/StyledDatePicker'
@@ -310,7 +311,7 @@ function TemplatesList() {
                     </td>
                     <td style={{ padding: '16px 20px', color: '#595966' }}>{fieldCount} field{fieldCount === 1 ? '' : 's'}</td>
                     <td style={{ padding: '16px 20px', color: '#595966' }}>{creatorOf(t) || '—'}</td>
-                    <td style={{ padding: '16px 20px', color: '#595966', whiteSpace: 'nowrap' }}>{createdDay(t) || '—'}</td>
+                    <td style={{ padding: '16px 20px', color: '#595966', whiteSpace: 'nowrap' }}>{formatDate(createdDay(t)) || '—'}</td>
                     <td style={{ padding: '16px 20px', textAlign: 'right' }}>
                       <div style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
                         {/* Eye — preview blank form layout */}

@@ -6,7 +6,7 @@ import API_BASE_URL, { API_ENDPOINTS } from '../../config/api'
 import { Eye } from 'lucide-react'
 import DynamicField from '../components/DynamicField'
 import TemplatePreviewModal from '../components/TemplatePreviewModal'
-import { isFieldEmpty, signaturesToStamp, nowDateTimeValue, rowOfField, hasContent, serialValues } from '../utils/fieldHelpers'
+import { isFieldEmpty, signaturesToStamp, nowDateTimeValue, rowOfField, hasContent, serialValues, scoreValues } from '../utils/fieldHelpers'
 import { SEED_TEMPLATES, SEED_VERSION, SEED_EMPLOYEES } from '../seedTemplates'
 import { ensureSeeded, getOfflineTemplates, getOfflineTemplate, addOfflineEntry } from '../utils/offlineStore'
 import { getCurrentEmployeeId } from '../utils/currentEmployee'
@@ -320,6 +320,11 @@ function FormFiller() {
       const serials = serialValues(allFields, valuesForPage(next, allFields, activePage), activePage)
       for (const [id, v] of Object.entries(serials)) { if (v) next[k(id)] = v; else delete next[k(id)] }
     }
+    // Score % boxes add up the ticked rating rows as they are ticked.
+    if (allFields.some(f => f.type === 'score')) {
+      const scores = scoreValues(allFields, valuesForPage(next, allFields, activePage))
+      for (const [id, v] of Object.entries(scores)) { if (v) next[k(id)] = v; else delete next[k(id)] }
+    }
     return next
   })
 
@@ -375,7 +380,7 @@ function FormFiller() {
       const own = (template?.fields || []).filter(f => (f.owner || 'requester') === 'requester')
       const hasRows = own.some(f => rowOfField(own, f))
       for (const f of hasRows ? own : []) {
-        if (['signature', 'serial'].includes(f.type) || rowOfField(own, f)) continue
+        if (['signature', 'serial', 'score'].includes(f.type) || rowOfField(own, f)) continue
         if (hasContent(prev[f.id]) && next[pageKey(f.id, n)] === undefined) next[pageKey(f.id, n)] = prev[f.id]
       }
       return next
@@ -464,6 +469,10 @@ function FormFiller() {
         const key = pageKey(id, page)
         if (v) signedValues[key] = v; else delete signedValues[key]
       }
+      for (const [id, v] of Object.entries(scoreValues(template.fields, valuesForPage(values, template.fields, page)))) {
+        const key = pageKey(id, page)
+        if (v) signedValues[key] = v; else delete signedValues[key]
+      }
       const toStamp = signaturesToStamp(template.fields, valuesForPage(values, template.fields, page))
       for (const field of template.fields) {
         if (field.type !== 'signature' || !toStamp.has(field.id)) continue
@@ -477,7 +486,7 @@ function FormFiller() {
     const rowFields = template.fields.filter(f => (f.owner || 'requester') === 'requester')
     const hasRows = rowFields.some(f => rowOfField(rowFields, f))
     const finalValues = compactPages(signedValues, template.fields, (f, v) =>
-      !isFieldEmpty(f, v) && f.type !== 'serial' && (!hasRows || Boolean(rowOfField(rowFields, f))))
+      !isFieldEmpty(f, v) && f.type !== 'serial' && f.type !== 'score' && (!hasRows || Boolean(rowOfField(rowFields, f))))
 
     // ── Revising an existing form ───────────────────────────────────────────
     // No offline fallback here: the form already exists on the server, so a
@@ -672,6 +681,7 @@ function FormFiller() {
         onChange={(val) => setFieldValue(field.id, val)}
         employees={employees}
         signerName={signerName}
+        reviseSigned={isEdit}
       />
     </>
   )
@@ -776,6 +786,7 @@ function FormFiller() {
               onChange={(val) => setFieldValue(field.id, val)}
               employees={employees}
               signerName={signerName}
+              reviseSigned={isEdit}
               compact
             />
           )}

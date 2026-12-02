@@ -18,7 +18,7 @@ import { MdOutlineHealthAndSafety } from 'react-icons/md'
 import {
   Plus, RefreshCw, Upload, Trash2, Search, Calendar, AlertTriangle, X,
   ClipboardList, CheckCircle2, Clock, CircleDashed, Pencil, Download, FileSpreadsheet,
-  ChevronRight, ChevronDown, Users, MapPin, Building2
+  ChevronRight, ChevronDown, Users, MapPin, Building2, Send
 } from 'lucide-react'
 import { formatDate } from '../../utils/dateFormat'
 
@@ -81,6 +81,10 @@ const fromDB = row => ({
   accounts: row.accounts || '',
   it: row.it || '',
   submissionDate: row.submission_date ? row.submission_date.slice(0, 10) : '',
+  qhseReceivingDate: row.qhse_receiving_date ? row.qhse_receiving_date.slice(0, 10) : '',
+  inventoryReceivingDate: row.inventory_receiving_date ? row.inventory_receiving_date.slice(0, 10) : '',
+  accountsReceivingDate: row.accounts_receiving_date ? row.accounts_receiving_date.slice(0, 10) : '',
+  itReceivingDate: row.it_receiving_date ? row.it_receiving_date.slice(0, 10) : '',
   source: row.source || '',
   remark: row.remark || '',
   remarks: row.remarks || '',
@@ -131,6 +135,10 @@ const toDB = data => ({
   accounts: data.accounts || null,
   it: data.it || null,
   submission_date: data.submissionDate || null,
+  qhse_receiving_date: data.qhseReceivingDate || null,
+  inventory_receiving_date: data.inventoryReceivingDate || null,
+  accounts_receiving_date: data.accountsReceivingDate || null,
+  it_receiving_date: data.itReceivingDate || null,
   source: data.source || null,
   remark: data.remark || null,
   remarks: data.remarks || null,
@@ -277,7 +285,8 @@ const emptyEntry = {
   entryDate: '', vehicleUsed: '', days: '', calculatedDays: '', manPower: '',
   manHours: '', drivenKm: '', jmps: '', tra: '', equipCL: '', vLog: '', tbt: '',
   status: '', completionDate: '', rept: '', exp: '', accounts: '', it: '',
-  submissionDate: '', source: '', remark: '', remarks: '',
+  submissionDate: '', qhseReceivingDate: '', inventoryReceivingDate: '', accountsReceivingDate: '', itReceivingDate: '',
+  source: '', remark: '', remarks: '',
   remarkOperations: '', remarkQhse: '', remarkInventory: '', remarkAccounts: '', remarkIt: '',
   stockRequisition: '', goodsIssueNote: '', consumption: '', gatePass: '',
   // Which rules the entry follows (see isLegacy) and the status it had when opened, so the On Hold
@@ -308,7 +317,12 @@ const REQUIRED_KEYS = ['entryDate', 'client', 'workOrder', 'inspectorName', 'ins
 const REQUIRED_KEYS_V1 = ['tra', 'equipCL', 'vLog', 'tbt', 'rept', 'accounts', 'it', 'stockRequisition', 'goodsIssueNote', 'consumption', 'gatePass']
 const LEGACY_STATUSES = ['In Progress', 'Incomplete', 'Completed']
 const isLegacy = (e) => Number(e && e.statusRules) === 1
-const keysFor = (e) => (isLegacy(e) ? REQUIRED_KEYS_V1 : REQUIRED_KEYS)
+// An entry made on or after this day is also judged on its departments' Receiving Dates; older ones are not
+// (the same day as RECEIVING_FROM_YMD in the server's utils/jlrStatus.js).
+const RECEIVING_FROM_YMD = '2026-12-02'
+const RECEIVING_KEYS = ['qhseReceivingDate', 'inventoryReceivingDate', 'accountsReceivingDate', 'itReceivingDate']
+const needsReceiving = (e) => String((e && e.entryDate) || '').slice(0, 10) >= RECEIVING_FROM_YMD
+const keysFor = (e) => (isLegacy(e) ? REQUIRED_KEYS_V1 : needsReceiving(e) ? [...REQUIRED_KEYS, ...RECEIVING_KEYS] : REQUIRED_KEYS)
 const todayYmd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const autoStatusOf = (e) => {
   if (String(e.status || '').trim().toLowerCase() === 'on hold') return 'On Hold'
@@ -324,21 +338,27 @@ const autoStatusOf = (e) => {
 // the entry reads "In Field" until any department other than Operations has filled in any of its fields,
 // and "At Office" from then on. A department's remarks do not count (a note such as "papers not received"
 // is not the papers arriving). Blank while the job is still running or has no end date.
-const OFFICE_KEYS = ['tra', 'equipCL', 'vLog', 'tbt', 'rept', 'submissionDate', 'exp', 'accounts', 'it', 'stockRequisition', 'goodsIssueNote', 'consumption', 'gatePass']
+const OFFICE_KEYS = ['tra', 'equipCL', 'vLog', 'tbt', 'rept', 'submissionDate', 'exp', 'accounts', 'it', 'stockRequisition', 'goodsIssueNote', 'consumption', 'gatePass',
+  'qhseReceivingDate', 'inventoryReceivingDate', 'accountsReceivingDate', 'itReceivingDate']
 const paperworkOf = (e) => {
+  // Entries made before 1 July 2026 (the older rules) have no WOL.
+  if (isLegacy(e)) return ''
   const end = String((e && e.endDate) || '').slice(0, 10)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(end) || end >= todayYmd()) return ''
+  // Accounts entering the Invoice Submission means the papers went to the client.
+  if (!/^[–—]*$/.test(String((e && e.submissionDate) ?? '').trim())) return 'Submitted to Client'
   return OFFICE_KEYS.some(k => !/^[–—]*$/.test(String(e[k] ?? '').trim())) ? 'At Office' : 'In Field'
 }
 const PAPERWORK_TONES = {
   'In Field': { bg: '#fff7e6', color: '#b54708', border: '#ffe0b2' },
   'At Office': { bg: '#e3f4f7', color: '#0e7490', border: '#b3dde6' },
+  'Submitted to Client': { bg: '#eeedfd', color: '#4338ca', border: '#c7c3f5' },
 }
 const PaperworkBadge = ({ value }) => {
   const t = PAPERWORK_TONES[value]
   if (!t) return <span style={{ color: '#c0c0cc' }}>—</span>
   return (
-    <span title={value === 'In Field' ? 'The job has ended and no department has filled in its part yet' : 'A department has started on this work order, so it has reached the office'}
+    <span title={value === 'In Field' ? 'The job has ended and no department has filled in its part yet' : value === 'Submitted to Client' ? 'Submitted to the client: Accounts has entered the Invoice Submission date' : 'A department has started on this work order, so it has reached the office'}
       style={{ display: 'inline-block', padding: '3px 10px', borderRadius: 999, fontSize: 11.5, fontWeight: 700, whiteSpace: 'nowrap', background: t.bg, color: t.color, border: '1px solid ' + t.border }}>
       {value}
     </span>
@@ -352,8 +372,9 @@ const REQUIRED_LABELS = {
   reference: 'Reference', location: 'Location', natureOfJob: 'Nature of Job', startDate: 'Job Start', endDate: 'Job End',
   vehicleUsed: 'Vehicle Plate No.', days: 'Days', calculatedDays: 'Calculated Days', manPower: 'Man Power', manHours: 'Man Hrs',
   drivenKm: 'Driven Km', jmps: 'JMPs', source: 'Region',
-  tra: 'TRA', equipCL: 'Equip C/L', vLog: 'V. Log', tbt: 'TBT', rept: 'REPT', submissionDate: 'Submission Date', exp: 'EXP (Expenses)', accounts: 'Accounts', it: 'IT',
+  tra: 'TRA', equipCL: 'Equip C/L', vLog: 'V. Log', tbt: 'TBT', rept: 'REPT', submissionDate: 'Invoice Submission', exp: 'EXP (Expenses)', accounts: 'Accounts', it: 'IT',
   stockRequisition: 'Stock Requisition', goodsIssueNote: 'Goods Issue Note', consumption: 'Consumption', gatePass: 'Gate Pass',
+  qhseReceivingDate: 'Receiving Date', inventoryReceivingDate: 'Receiving Date', accountsReceivingDate: 'Receiving Date', itReceivingDate: 'Receiving Date',
 }
 const DEPT_ORDER = [['operations', 'Operations'], ['qhse', 'QHSE'], ['accounts', 'Finance'], ['it', 'IT'], ['inventory', 'Inventory']]
 
@@ -415,7 +436,11 @@ const EXPORT_COLUMNS = [
   ['ISO', 'iso'],
   ['Accounts', 'accounts'],
   ['IT', 'it'],
-  ['Submission Date', 'submissionDate'],
+  ['QHSE Receiving Date', 'qhseReceivingDate'],
+  ['Inventory Receiving Date', 'inventoryReceivingDate'],
+  ['Accounts Receiving Date', 'accountsReceivingDate'],
+  ['IT Receiving Date', 'itReceivingDate'],
+  ['Invoice Submission', 'submissionDate'],
   ['Region', 'source'],
   ['Remark', 'remark'],
   ['Remarks', 'remarks'],
@@ -440,9 +465,13 @@ const csvCell = (v) => {
 // Build a CSV (with UTF-8 BOM so Excel reads it correctly) from the given rows
 // and trigger a download. Shared by the date-range export and the filtered
 // export so both produce an identical, import-compatible file.
+// Dates go out the way the site shows them (DD-MM-YYYY); the importer reads that spelling back.
+const EXPORT_DATE_KEYS = new Set(['entryDate', 'startDate', 'endDate', 'completionDate', 'submissionDate', 'qhseReceivingDate', 'inventoryReceivingDate', 'accountsReceivingDate', 'itReceivingDate'])
+const exportCell = (row, key) => (EXPORT_DATE_KEYS.has(key) ? formatDate(row[key], row[key]) : row[key])
+
 const downloadJlrCsv = (rows, label) => {
   const header = EXPORT_COLUMNS.map(([h]) => csvCell(h)).join(',')
-  const lines = rows.map(row => EXPORT_COLUMNS.map(([, key]) => csvCell(row[key])).join(','))
+  const lines = rows.map(row => EXPORT_COLUMNS.map(([, key]) => csvCell(exportCell(row, key))).join(','))
   const csv = '﻿' + [header, ...lines].join('\r\n')
   const fname = `JLR_Export_${label}.csv`
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
@@ -473,14 +502,14 @@ const FIELD_DEPT = {
   remarkOperations: 'operations',
   // QHSE
   tra: 'qhse', equipCL: 'qhse', vLog: 'qhse', tbt: 'qhse',
-  rept: 'qhse', submissionDate: 'qhse', remarkQhse: 'qhse',
+  rept: 'qhse', qhseReceivingDate: 'qhse', remarkQhse: 'qhse',
   // Inventory
   stockRequisition: 'inventory', goodsIssueNote: 'inventory',
-  consumption: 'inventory', gatePass: 'inventory', remarkInventory: 'inventory',
+  consumption: 'inventory', gatePass: 'inventory', inventoryReceivingDate: 'inventory', remarkInventory: 'inventory',
   // Accounts
-  exp: 'accounts', accounts: 'accounts', remarkAccounts: 'accounts',
+  exp: 'accounts', accounts: 'accounts', submissionDate: 'accounts', accountsReceivingDate: 'accounts', remarkAccounts: 'accounts',
   // IT
-  it: 'it', remarkIt: 'it',
+  it: 'it', itReceivingDate: 'it', remarkIt: 'it',
 }
 
 const PAGE_SIZE = 50
@@ -498,11 +527,13 @@ const calculateDays = (startDate, endDate) => {
 /* ── Column group definitions ───────────────────────────────── */
 const COL_GROUPS = [
   { label: 'Identification', span: 8, color: '#eef3ff', textColor: '#2f74bf', borderColor: '#c9dcf5' },
-  { label: 'Job Details', span: 6, color: '#fff8ef', textColor: '#c87e1c', borderColor: '#ffe4c4' },
-  { label: 'Operational Metrics', span: 6, color: '#f0fff8', textColor: '#1d814c', borderColor: '#c3ecd4' },
-  { label: 'Safety Documentation', span: 4, color: '#fdf5ff', textColor: '#7c3aed', borderColor: '#ddb8f7' },
-  { label: 'Status & Tracking', span: 8, color: '#fff5f6', textColor: '#d7263d', borderColor: '#ffd1d8' },
-  { label: 'Inventory', span: 4, color: '#fff9e6', textColor: '#a87800', borderColor: '#f4dd9d' },
+  { label: 'Job Details', span: 4, color: '#fff8ef', textColor: '#c87e1c', borderColor: '#ffe4c4' },
+  { label: 'Operational Metrics', span: 8, color: '#f0fff8', textColor: '#1d814c', borderColor: '#c3ecd4' },
+  { label: 'Inventory', span: 5, color: '#fff9e6', textColor: '#a87800', borderColor: '#f4dd9d' },
+  { label: 'QHSE', span: 6, color: '#fdf5ff', textColor: '#7c3aed', borderColor: '#ddb8f7' },
+  { label: 'IT', span: 2, color: '#eefafb', textColor: '#0e7490', borderColor: '#b3dde6' },
+  { label: 'Finance', span: 4, color: '#fff5f6', textColor: '#d7263d', borderColor: '#ffd1d8' },
+  { label: 'Status & Tracking', span: 3, color: '#f1f5f9', textColor: '#475569', borderColor: '#d5dde7' },
   { label: 'Remarks', span: 1, color: '#f7f7f9', textColor: '#595966', borderColor: '#e0e0e6' },
   { label: 'Actions', span: 1, color: '#f7f7f9', textColor: '#595966', borderColor: '#e0e0e6' },
 ]
@@ -768,7 +799,7 @@ function JobLogDescription() {
   // regions, statuses) come alongside it.
   const [entries, setEntries] = useState([])
   const [serverTotal, setServerTotal] = useState(0)
-  const [serverStats, setServerStats] = useState({ total: 0, completed: 0, inProgress: 0, incomplete: 0, inField: 0, atOffice: 0 })
+  const [serverStats, setServerStats] = useState({ total: 0, completed: 0, inProgress: 0, incomplete: 0, inField: 0, atOffice: 0, submitted: 0 })
   const [serverMeta, setServerMeta] = useState({ count: 0, maxSNo: 0, sources: [], statuses: [] })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -879,7 +910,7 @@ function JobLogDescription() {
   const requestedWol = searchParams.get('wol')
   const [statusFilter, setStatusFilter] = useState('all')
   const [sourceFilter, setSourceFilter] = useState('all')
-  const [wolFilter, setWolFilter] = useState('all') // WOL: all | In Field | At Office
+  const [wolFilter, setWolFilter] = useState('all') // WOL: all | In Field | At Office | Submitted to Client
   // A department's view: every entry stays, but Completed / Incomplete (cards and filter) follow that
   // department's own part — filled = Completed, something blank = Incomplete.
   const [deptFilter, setDeptFilter] = useState('all')
@@ -1005,7 +1036,7 @@ function JobLogDescription() {
       if (seq !== fetchSeq.current) return // a newer request is on its way
       setEntries((json.data ?? []).map(fromDB))
       setServerTotal(json.total ?? 0)
-      setServerStats(json.stats ?? { total: 0, completed: 0, inProgress: 0, incomplete: 0, inField: 0, atOffice: 0 })
+      setServerStats(json.stats ?? { total: 0, completed: 0, inProgress: 0, incomplete: 0, inField: 0, atOffice: 0, submitted: 0 })
       setServerMeta(json.meta ?? { count: 0, maxSNo: 0, sources: [], statuses: [] })
       if (json.page && json.page !== q.page) setCurrentPage(json.page)
       loadedOnce.current = true
@@ -1215,7 +1246,7 @@ function JobLogDescription() {
 
   // An Overview WOL card arrives as ?wol=In Field / At Office.
   useEffect(() => {
-    if (requestedWol === 'In Field' || requestedWol === 'At Office') setWolFilter(requestedWol)
+    if (requestedWol === 'In Field' || requestedWol === 'At Office' || requestedWol === 'Submitted to Client') setWolFilter(requestedWol)
   }, [requestedWol])
 
   // The sidebar's "Add New Entry" shortcut arrives as ?add=1 — wait for
@@ -1297,7 +1328,9 @@ function JobLogDescription() {
       status: f('statusManual'), completionDate: f('completionDate'), rept: f('rept'),
       statusRules: entry.statusRules != null ? entry.statusRules : 2, origStatus: f('statusManual'),
       exp: f('exp'), accounts: f('accounts'), it: f('it'),
-      submissionDate: f('submissionDate'), source: f('source'), remark: f('remark'), remarks: f('remarks'),
+      submissionDate: f('submissionDate'), source: f('source'),
+      qhseReceivingDate: f('qhseReceivingDate'), inventoryReceivingDate: f('inventoryReceivingDate'),
+      accountsReceivingDate: f('accountsReceivingDate'), itReceivingDate: f('itReceivingDate'), remark: f('remark'), remarks: f('remarks'),
       remarkOperations: f('remarkOperations'), remarkQhse: f('remarkQhse'),
       remarkInventory: f('remarkInventory'), remarkAccounts: f('remarkAccounts'), remarkIt: f('remarkIt'),
       stockRequisition: f('stockRequisition'), goodsIssueNote: f('goodsIssueNote'),
@@ -1694,7 +1727,9 @@ function JobLogDescription() {
   const StatCard = ({ accent, label, value, Icon, filterValue, wolValue }) => {
     const isWol = wolValue !== undefined
     const clickable = filterValue !== undefined || isWol
-    const active = clickable && (isWol ? wolFilter === wolValue : statusFilter === filterValue)
+    // "Total Jobs" (filterValue "all") is only the picked card while nothing else is picked.
+    const active = clickable && (isWol ? wolFilter === wolValue
+      : statusFilter === filterValue && (filterValue !== 'all' || !anyWolPicked))
     const dimmed = clickable && (anyStatusPicked || anyWolPicked) && !active
     return (
     <div
@@ -1928,6 +1963,7 @@ function JobLogDescription() {
         <StatCard accent="#d32f2f" Icon={CircleDashed} label="Incomplete" value={stats.incomplete} filterValue={statusValueFor('incomplete')} />
         <StatCard accent="#b54708" Icon={MapPin} label="WOL · In Field" value={stats.inField ?? 0} wolValue="In Field" />
         <StatCard accent="#0e7490" Icon={Building2} label="WOL · At Office" value={stats.atOffice ?? 0} wolValue="At Office" />
+        <StatCard accent="#4338ca" Icon={Send} label="WOL · Submitted to Client" value={stats.submitted ?? 0} wolValue="Submitted to Client" />
       </div>
 
       {/* ══ FILTERS ═══════════════════════════════════════════ */}
@@ -1986,7 +2022,7 @@ function JobLogDescription() {
           value={wolFilter}
           onChange={setWolFilter}
           options={[]}
-          extraOptions={[{ value: 'In Field', label: 'In Field' }, { value: 'At Office', label: 'At Office' }]}
+          extraOptions={[{ value: 'In Field', label: 'In Field' }, { value: 'At Office', label: 'At Office' }, { value: 'Submitted to Client', label: 'Submitted to Client' }]}
           emptyOptionLabel="All WOL"
           emptyOptionValue="all"
         />
@@ -2048,13 +2084,14 @@ function JobLogDescription() {
             <table className="all-records-table">
               <thead>
                 {/* Column group labels */}
-                <tr>
-                  {canBulkDelete && <th />}
+                <tr style={{ borderBottom: "none" }}>
+                  {canBulkDelete && <th style={{ boxShadow: "inset 0 -2px 0 #e0e0e6, inset -2px 0 0 #e0e0e6" }} />}
                   {COL_GROUPS.map(g => (
                     <th key={g.label} colSpan={g.span} style={{
                       background: g.color, color: g.textColor,
-                      borderBottom: `2px solid ${g.borderColor}`,
-                      borderRight: `2px solid ${g.borderColor}`,
+                      // Drawn as inset shadows, not borders: a collapsed-border table loses its borders
+                      // on a stuck header, so the coloured lines vanished while scrolling.
+                      boxShadow: `inset 0 -2px 0 ${g.borderColor}, inset -2px 0 0 ${g.borderColor}`,
                       textAlign: 'center', fontSize: 10, fontWeight: 800,
                       textTransform: 'uppercase', letterSpacing: '0.12em',
                       padding: '8px 12px', whiteSpace: 'nowrap',
@@ -2078,7 +2115,6 @@ function JobLogDescription() {
                   <th>Inspector Name</th><th>Inspector Team</th><th>Reference</th>
                   <th>Location</th><th>Nature of Job</th>
                   <th>Job Start</th><th>Job End</th>
-                  <th title="Where the work order is once the job has ended: In Field until a department other than Operations fills in any of its fields, then At Office">WOL</th>
                   <th>Vehicle Plate</th>
                   <th title="Days on job">Days</th>
                   <th title="Calculated days (start→end)">Calc. Days</th>
@@ -2086,20 +2122,27 @@ function JobLogDescription() {
                   <th title="Total man-hours">Man Hrs</th>
                   <th title="Km driven">Driven Km</th>
                   <th title="Job Method Procedures">JMPs</th>
-                  <th title="Task Risk Assessment">TRA</th>
-                  <th title="Equipment Checklist">Equip C/L</th>
-                  <th title="Vehicle Log">V. Log</th>
-                  <th title="Tool Box Talk">TBT</th>
-                  <th>Status</th><th>Completion</th>
-                  <th title="Report">REPT</th>
-                  <th title="Expenses">EXP</th>
-                  <th>Accounts</th>
-                  <th title="IT Department">I.T</th>
-                  <th>Submission</th><th>Region</th>
+                  <th>Region</th>
                   <th title="Stock Requisition">Stock Req</th>
                   <th title="Goods Issue Note">GIN</th>
                   <th>Consumption</th>
                   <th title="Gate Pass">Gate Pass</th>
+                  <th title="Inventory: date the work order papers were received">Inventory Receiving</th>
+                  <th title="Task Risk Assessment">TRA</th>
+                  <th title="Equipment Checklist">Equip C/L</th>
+                  <th title="Vehicle Log">V. Log</th>
+                  <th title="Tool Box Talk">TBT</th>
+                  <th title="Report">REPT</th>
+                  <th title="QHSE: date the work order papers were received">QHSE Receiving</th>
+                  <th title="IT Department">I.T</th>
+                  <th title="IT: date the work order papers were received">IT Receiving</th>
+                  <th title="Expenses">EXP</th>
+                  <th>Accounts</th>
+                  <th title="Finance: date the work order papers were received">Finance Receiving</th>
+                  <th title="Finance: invoice submission date">Invoice Submission</th>
+                  <th title="Where the work order is once the job has ended: In Field until a department other than Operations fills in any of its fields, then At Office, and Submitted to Client once Accounts has entered the Invoice Submission date. Entries made before 1 July 2026 have none">WOL</th>
+                  <th>Status</th>
+                  <th>Completion Date</th>
                   <th>Remarks</th>
                   <th style={{ textAlign: 'center' }}>Actions</th>
                 </tr>
@@ -2107,7 +2150,7 @@ function JobLogDescription() {
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={38 + extraCols} style={{ padding: '60px 32px', textAlign: 'center' }}>
+                    <td colSpan={42 + extraCols} style={{ padding: '60px 32px', textAlign: 'center' }}>
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
                         <span style={{ fontSize: 36 }}>⏳</span>
                         <span style={{ fontSize: 15, fontWeight: 600, color: '#7a7a8c' }}>Loading job log entries…</span>
@@ -2116,7 +2159,7 @@ function JobLogDescription() {
                   </tr>
                 ) : entries.length === 0 ? (
                   <tr>
-                    <td colSpan={38 + extraCols} style={{ padding: '60px 32px', textAlign: 'center' }}>
+                    <td colSpan={42 + extraCols} style={{ padding: '60px 32px', textAlign: 'center' }}>
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
                         <ClipboardList size={44} color="#b9c0cf" />
                         <span style={{ fontSize: 16, fontWeight: 700, color: '#1f1f27' }}>No job log entries found</span>
@@ -2202,7 +2245,6 @@ function JobLogDescription() {
                         <td className="all-records-cell-description">{rv(entry.natureOfJob)}</td>
                         <td className="all-records-cell-date">{rd(entry.startDate)}</td>
                         <td className="all-records-cell-date">{rd(entry.endDate)}</td>
-                        <td style={{ textAlign: 'center' }}><PaperworkBadge value={paperworkOf(entry)} /></td>
                         <td className="all-records-cell-text">{rv(entry.vehicleUsed)}</td>
                         <td className="all-records-cell-text" style={{ textAlign: 'center', fontWeight: 700 }}>{rv(entry.days)}</td>
                         <td className="all-records-cell-text" style={{ textAlign: 'center', fontWeight: 700 }}>{rv(entry.calculatedDays)}</td>
@@ -2210,10 +2252,31 @@ function JobLogDescription() {
                         <td className="all-records-cell-text" style={{ textAlign: 'center' }}>{rv(entry.manHours)}</td>
                         <td className="all-records-cell-text" style={{ textAlign: 'center' }}>{rv(entry.drivenKm)}</td>
                         <td className="all-records-cell-text" style={{ textAlign: 'center', fontWeight: 700 }}>{rv(entry.jmps)}</td>
+                        <td>
+                          <span style={{
+                            display: 'inline-block', padding: '2px 8px', borderRadius: 6,
+                            background: '#f4f4f7', color: '#595966', fontSize: 12, fontWeight: 600
+                          }}>
+                            {rv(entry.source)}</span>
+                        </td>
+                        <td className="all-records-cell-text" style={{ fontSize: 12, color: '#a87800' }}>{rv(entry.stockRequisition)}</td>
+                        <td className="all-records-cell-text" style={{ fontSize: 12, color: '#a87800' }}>{rv(entry.goodsIssueNote)}</td>
+                        <td className="all-records-cell-text" style={{ fontSize: 12, color: '#a87800' }}>{rv(entry.consumption)}</td>
+                        <td className="all-records-cell-text" style={{ fontSize: 12, color: '#a87800' }}>{rv(entry.gatePass)}</td>
+                        <td className="all-records-cell-date">{rd(entry.inventoryReceivingDate)}</td>
                         <td style={{ textAlign: 'center' }}><YesNoBadge value={entry.tra} /></td>
                         <td style={{ textAlign: 'center' }}><YesNoBadge value={entry.equipCL} /></td>
                         <td style={{ textAlign: 'center' }}><YesNoBadge value={entry.vLog} /></td>
                         <td style={{ textAlign: 'center' }}><YesNoBadge value={entry.tbt} /></td>
+                        <td style={{ textAlign: 'center' }}><YesNoBadge value={entry.rept} /></td>
+                        <td className="all-records-cell-date">{rd(entry.qhseReceivingDate)}</td>
+                        <td style={{ textAlign: 'center' }}><YesNoBadge value={entry.it} /></td>
+                        <td className="all-records-cell-date">{rd(entry.itReceivingDate)}</td>
+                        <td style={{ textAlign: 'center' }}><YesNoBadge value={entry.exp} /></td>
+                        <td style={{ textAlign: 'center' }}><YesNoBadge value={entry.accounts} /></td>
+                        <td className="all-records-cell-date">{rd(entry.accountsReceivingDate)}</td>
+                        <td className="all-records-cell-date">{rd(entry.submissionDate)}</td>
+                        <td style={{ textAlign: 'center' }}><PaperworkBadge value={paperworkOf(entry)} /></td>
                         <td>
                           <StatusBadge value={shownStatus} />
                           {deptGaps && deptGaps.length > 0 && shownStatus === 'Incomplete' && (
@@ -2241,22 +2304,6 @@ function JobLogDescription() {
                           })()}
                         </td>
                         <td className="all-records-cell-date">{rd(entry.completionDate)}</td>
-                        <td style={{ textAlign: 'center' }}><YesNoBadge value={entry.rept} /></td>
-                        <td style={{ textAlign: 'center' }}><YesNoBadge value={entry.exp} /></td>
-                        <td style={{ textAlign: 'center' }}><YesNoBadge value={entry.accounts} /></td>
-                        <td style={{ textAlign: 'center' }}><YesNoBadge value={entry.it} /></td>
-                        <td className="all-records-cell-date">{rd(entry.submissionDate)}</td>
-                        <td>
-                          <span style={{
-                            display: 'inline-block', padding: '2px 8px', borderRadius: 6,
-                            background: '#f4f4f7', color: '#595966', fontSize: 12, fontWeight: 600
-                          }}>
-                            {rv(entry.source)}</span>
-                        </td>
-                        <td className="all-records-cell-text" style={{ fontSize: 12, color: '#a87800' }}>{rv(entry.stockRequisition)}</td>
-                        <td className="all-records-cell-text" style={{ fontSize: 12, color: '#a87800' }}>{rv(entry.goodsIssueNote)}</td>
-                        <td className="all-records-cell-text" style={{ fontSize: 12, color: '#a87800' }}>{rv(entry.consumption)}</td>
-                        <td className="all-records-cell-text" style={{ fontSize: 12, color: '#a87800' }}>{rv(entry.gatePass)}</td>
                         <td className="all-records-cell-remarks" style={{ maxWidth: 240, fontSize: 13, color: '#595966', whiteSpace: 'pre-line' }}>
                           {rv([
                             entry.remarkOperations && `Operations: ${entry.remarkOperations}`,
@@ -2496,10 +2543,6 @@ function JobLogDescription() {
                       onChange={e => handleModalChange('reference', e.target.value)} />
                   )}
                 </label>
-                <label><span>WOL (auto)</span>
-                  <input type="text" readOnly value={paperworkOf(modalState)} placeholder="Shown once the job has ended"
-                    title="In Field once the job has ended and no department other than Operations has filled in any of its fields; At Office as soon as one has"
-                    style={{ background: '#f4f4f7', cursor: 'not-allowed', fontWeight: 700, color: paperworkOf(modalState) === 'At Office' ? '#0e7490' : paperworkOf(modalState) === 'In Field' ? '#b54708' : '#aaa' }} /></label>
               </div>
 
               <div className="form-row">
@@ -2665,11 +2708,11 @@ function JobLogDescription() {
                     />
                   </label>
                 ))}
-                <label><span>Submission Date</span>
-                  <StyledDatePicker value={modalState.submissionDate}
+                <label><span>Receiving Date</span>
+                  <StyledDatePicker value={modalState.qhseReceivingDate}
                     disabled={!canEdit('qhse')}
                     style={modalSelectStyle}
-                    onChange={v => handleModalChange('submissionDate', v)} /></label>
+                    onChange={v => handleModalChange('qhseReceivingDate', v)} /></label>
               </div>
               <label><span>QHSE Remarks</span>
                 <SpellField as="textarea" rows={2} spellCheck lang="en" style={{ width: '100%', boxSizing: 'border-box' }} value={modalState.remarkQhse}
@@ -2700,6 +2743,11 @@ function JobLogDescription() {
                     placeholder="GP-XXXX"
                     disabled={!canEdit('inventory')}
                     onChange={e => handleModalChange('gatePass', e.target.value)} /></label>
+                <label><span>Receiving Date</span>
+                  <StyledDatePicker value={modalState.inventoryReceivingDate}
+                    disabled={!canEdit('inventory')}
+                    style={modalSelectStyle}
+                    onChange={v => handleModalChange('inventoryReceivingDate', v)} /></label>
               </div>
               <label><span>Inventory Remarks</span>
                 <SpellField as="textarea" rows={2} spellCheck lang="en" style={{ width: '100%', boxSizing: 'border-box' }} value={modalState.remarkInventory}
@@ -2722,6 +2770,16 @@ function JobLogDescription() {
                     />
                   </label>
                 ))}
+                <label><span>Receiving Date</span>
+                  <StyledDatePicker value={modalState.accountsReceivingDate}
+                    disabled={!canEdit('accounts')}
+                    style={modalSelectStyle}
+                    onChange={v => handleModalChange('accountsReceivingDate', v)} /></label>
+                <label><span>Invoice Submission</span>
+                  <StyledDatePicker value={modalState.submissionDate}
+                    disabled={!canEdit('accounts')}
+                    style={modalSelectStyle}
+                    onChange={v => handleModalChange('submissionDate', v)} /></label>
               </div>
               <label><span>Accounts Remarks</span>
                 <SpellField as="textarea" rows={2} spellCheck lang="en" style={{ width: '100%', boxSizing: 'border-box' }} value={modalState.remarkAccounts}
@@ -2741,6 +2799,11 @@ function JobLogDescription() {
                     style={modalSelectStyle}
                     onChange={v => handleModalChange('it', v)}
                   /></label>
+                <label><span>Receiving Date</span>
+                  <StyledDatePicker value={modalState.itReceivingDate}
+                    disabled={!canEdit('it')}
+                    style={modalSelectStyle}
+                    onChange={v => handleModalChange('itReceivingDate', v)} /></label>
               </div>
               <label><span>IT Remarks</span>
                 <SpellField as="textarea" rows={2} spellCheck lang="en" style={{ width: '100%', boxSizing: 'border-box' }} value={modalState.remarkIt}
