@@ -39,6 +39,8 @@ export default function SafetyReportViewer() {
   const [byDates, setByDates] = useState(false)
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
+  // A report that offers "year" can also be run for a whole calendar year (the Year picked below).
+  const [byYear, setByYear] = useState(false)
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -47,10 +49,13 @@ export default function SafetyReportViewer() {
   const filters = def?.filters || []
   const thisMonth = nowMonth()
   // Anything but the starting view (this month, every region) can be cleared back to it.
-  const hasFilters = region !== 'ALL' || !!from || !!to || y !== thisMonth.y || m !== thisMonth.m
-  const clearFilters = () => { setRegion('ALL'); setYm(nowMonth()); setFrom(''); setTo('') }
+  const hasFilters = region !== 'ALL' || !!from || !!to || byYear || y !== thisMonth.y || m !== thisMonth.m
+  const clearFilters = () => { setRegion('ALL'); setYm(nowMonth()); setFrom(''); setTo(''); setByYear(false) }
   const rangeOk = byDates && !!from && !!to
-  const qs = rangeOk ? `from=${from}&to=${to}&region=${region}` : `month=${month}&region=${region}`
+  // A whole year is asked for as its first to its last day, so every report reads it as a range of dates.
+  const yearOn = byYear && !byDates && filters.includes('year')
+  const qs = yearOn ? `from=${y}-01-01&to=${y}-12-31&region=${region}`
+    : rangeOk ? `from=${from}&to=${to}&region=${region}` : `month=${month}&region=${region}`
 
   useEffect(() => {
     fetch(`${API_ENDPOINTS.JOB_LOG}/reports`)
@@ -126,20 +131,23 @@ export default function SafetyReportViewer() {
           )}
           {filters.includes('range') && (
             <div role="group" aria-label="Report period" style={{ display: 'inline-flex', padding: 3, border: `1px solid ${BORDER}`, borderRadius: 12, background: '#faf9fb' }}>
-              {[['Month', false], ['Dates', true]].map(([label, on]) => (
-                <button
-                  key={label}
-                  type="button"
-                  onClick={() => setByDates(on)}
-                  aria-pressed={byDates === on}
-                  style={{ border: 'none', borderRadius: 9, padding: '7px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer', background: byDates === on ? BRAND : 'transparent', color: byDates === on ? '#fff' : MUTED, transition: 'background .15s, color .15s' }}
-                >{label}</button>
-              ))}
+              {[['Month', 'month'], ...(filters.includes('year') ? [['Year', 'year']] : []), ['Dates', 'dates']].map(([label, key]) => {
+                const on = (byDates ? 'dates' : yearOn ? 'year' : 'month') === key
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => { setByDates(key === 'dates'); setByYear(key === 'year') }}
+                    aria-pressed={on}
+                    style={{ border: 'none', borderRadius: 9, padding: '7px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer', background: on ? BRAND : 'transparent', color: on ? '#fff' : MUTED, transition: 'background .15s, color .15s' }}
+                  >{label}</button>
+                )
+              })}
             </div>
           )}
           {filters.includes('month') && !byDates && (
             <>
-              <StyledSelect style={field} value={MONTHS[m - 1]} onChange={(v) => setYm(p => ({ ...p, m: MONTHS.indexOf(v) + 1 }))} options={MONTHS} />
+              {!yearOn && <StyledSelect style={field} value={MONTHS[m - 1]} onChange={(v) => setYm(p => ({ ...p, m: MONTHS.indexOf(v) + 1 }))} options={MONTHS} />}
               <StyledSelect style={{ ...field, minWidth: 96 }} value={String(y)} onChange={(v) => setYm(p => ({ ...p, y: Number(v) }))} options={years} />
             </>
           )}
@@ -195,6 +203,14 @@ export default function SafetyReportViewer() {
                   ))}
                 </tr>
               ))}
+              {/* A report may end with a total row (data.totalRow), drawn in the same columns */}
+              {!loading && data?.totalRow && rows.length > 0 && (
+                <tr style={{ background: '#f4f4f7', borderTop: `2px solid ${BORDER}` }}>
+                  {columns.map(c => (
+                    <td key={c.key} style={{ padding: '10px 12px', textAlign: c.align || 'left', fontWeight: 800, color: c.key === 'no' ? BRAND : INK }}>{cell(c, data.totalRow)}</td>
+                  ))}
+                </tr>
+              )}
               {!loading && data && rows.length === 0 && (
                 <tr><td colSpan={Math.max(columns.length, 1)} style={{ padding: 28, textAlign: 'center', color: SUBTLE }}>Nothing recorded for this selection.</td></tr>
               )}
