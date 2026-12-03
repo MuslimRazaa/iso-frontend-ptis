@@ -1,9 +1,14 @@
 // QHSE's rating of the service the customer felt it got: ten points of the inspection service, each rated
-// 5 (best) down to 0 on the Job Log entry itself, one column each. The same list as the server's
-// utils/serviceRatings.js (which checks and stores them) — if one changes, change the other.
+// 5 (best) down to 0 on the Job Log entry itself, one column each — or NF (not filled) when the customer did not fill
+// the form in. The same list as the server's utils/serviceRatings.js (which checks and stores them) — if one
+// changes, change the other.
+//
+// NF is an answer (the entry is done with) that counts for nothing: it is left out of every average and
+// percentage, never scored as 0.
 
 export const MAX_RATING = 5
-export const RATING_CHOICES = ['5', '4', '3', '2', '1', '0']
+export const NF = 'NF'
+export const RATING_CHOICES = ['5', '4', '3', '2', '1', '0', NF]
 
 // col: the entry's field (also the database column) · name: the column's heading · label: the point in full
 export const RATING_ITEMS = [
@@ -20,22 +25,32 @@ export const RATING_ITEMS = [
 ]
 export const RATING_COLS = RATING_ITEMS.map(i => i.col)
 
-const given = (v) => v !== '' && v !== null && v !== undefined && Number.isFinite(Number(v))
+const answered = (v) => v !== '' && v !== null && v !== undefined
+const isNF = (v) => String(v).trim().toUpperCase() === NF
+const isNumber = (v) => answered(v) && !isNF(v) && Number.isFinite(Number(v))
 
-/** The entry's Feedback %: its ten ratings' total as a share of 50; null until all ten are given. */
+/**
+ * The entry's Feedback %: its ratings' total as a share of 5 for each rated point (NF left out).
+ * A number once all ten are answered; 'NF' when all ten are NF; null until all ten are answered.
+ */
 export function feedbackPercent(entry) {
   let total = 0
+  let numbers = 0
   for (const col of RATING_COLS) {
-    if (!given(entry && entry[col])) return null
-    total += Number(entry[col])
+    const v = entry && entry[col]
+    if (!answered(v)) return null
+    if (isNumber(v)) { total += Number(v); numbers += 1 }
   }
-  return Math.round((total / (RATING_COLS.length * MAX_RATING)) * 100)
+  return numbers ? Math.round((total / (numbers * MAX_RATING)) * 100) : NF
 }
 
-/** The colour a single rating reads in: 5–4 green, 3 amber, 2–0 red. */
-export const ratingTone = (v) => (Number(v) >= 4 ? { bg: '#eafaf1', color: '#1d814c', border: '#bfe8d0' }
-  : Number(v) === 3 ? { bg: '#fff8e1', color: '#a87800', border: '#f4dd9d' }
-    : { bg: '#fdecec', color: '#c62828', border: '#f5c2c2' })
+const GREY = { bg: '#f4f4f7', color: '#7a7a8c', border: '#e0e0e6' }
 
-/** The colour a percentage reads in: 80% and over green, 60% and over amber, below that red. */
-export const percentTone = (p) => (p >= 80 ? ratingTone(5) : p >= 60 ? ratingTone(3) : ratingTone(0))
+/** The colour a single rating reads in: 5–4 green, 3 amber, 2–0 red, NF grey. */
+export const ratingTone = (v) => (isNF(v) ? GREY
+  : Number(v) >= 4 ? { bg: '#eafaf1', color: '#1d814c', border: '#bfe8d0' }
+    : Number(v) === 3 ? { bg: '#fff8e1', color: '#a87800', border: '#f4dd9d' }
+      : { bg: '#fdecec', color: '#c62828', border: '#f5c2c2' })
+
+/** The colour a percentage reads in: 80% and over green, 60% and over amber, below that red, NF grey. */
+export const percentTone = (p) => (p === NF ? GREY : p >= 80 ? ratingTone(5) : p >= 60 ? ratingTone(3) : ratingTone(0))

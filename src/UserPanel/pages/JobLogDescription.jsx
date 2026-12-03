@@ -381,7 +381,7 @@ const RatingBadge = ({ value }) => {
 const PercentBadge = ({ value }) => {
   if (value === null || value === undefined) return <span style={{ color: '#c0c0cc' }}>—</span>
   const t = percentTone(value)
-  return <span style={{ display: 'inline-block', padding: '2px 9px', borderRadius: 999, fontSize: 12, fontWeight: 800, background: t.bg, color: t.color, border: '1px solid ' + t.border }}>{value}%</span>
+  return <span title={value === 'NF' ? 'The customer did not fill the form in: all ten points are NF (not filled)' : undefined} style={{ display: 'inline-block', padding: '2px 9px', borderRadius: 999, fontSize: 12, fontWeight: 800, background: t.bg, color: t.color, border: '1px solid ' + t.border }}>{value === 'NF' ? 'NF' : `${value}%`}</span>
 }
 
 // What an Incomplete entry is still missing, by the department that has to fill it in:
@@ -996,7 +996,7 @@ function JobLogDescription() {
     // screen no longer shows, straight from the row.
     return (json.data ?? []).map(r => ({
       ...fromDB(r),
-      feedbackPercent: (() => { const p = feedbackPercent(fromDB(r)); return p == null ? '' : `${p}%` })(),
+      feedbackPercent: (() => { const p = feedbackPercent(fromDB(r)); return p == null ? '' : p === 'NF' ? 'NF' : `${p}%` })(),
       jobTra: r.job_tra || '', envTra: r.env_tra || '', travTra: r.trav_tra || '',
       fmLog: r.fm_log || '', fbForm: r.fb_form || '', iso: r.iso || '',
     }))
@@ -2169,7 +2169,7 @@ function JobLogDescription() {
                   {RATING_ITEMS.map(i => (
                     <th key={i.col} title={`Customer feedback: ${i.label} (QHSE rates it 5 best to 0)`} style={{ minWidth: 84, whiteSpace: 'normal', lineHeight: 1.25 }}>{i.name}</th>
                   ))}
-                  <th title="The ten feedback ratings together as a percentage of 50; shown once all ten are rated" style={{ minWidth: 70 }}>Feedback %</th>
+                  <th title="The ten feedback ratings together as a percentage (NF points are left out); shown once all ten are answered" style={{ minWidth: 70 }}>Feedback %</th>
                   <th title="IT Department">I.T</th>
                   <th title="IT: date the work order papers were received">IT Receiving</th>
                   <th title="Expenses">EXP</th>
@@ -2800,8 +2800,8 @@ function JobLogDescription() {
                     onChange={v => handleModalChange('qhseReceivingDate', v)} /></label>
               </div>
               <div style={{ margin: '14px 0 6px', display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 12.5, fontWeight: 700, color: '#595966' }}>Customer feedback <span style={{ fontWeight: 500, color: '#7a7a8c' }}>— rate each point from 5 (best) to 0</span></span>
-                <span style={{ fontSize: 12.5, color: '#7a7a8c' }}>Feedback %: <strong style={{ color: '#1f1f27' }}>{feedbackPercent(modalState) == null ? '— (rate all ten)' : `${feedbackPercent(modalState)}%`}</strong></span>
+                <span style={{ fontSize: 12.5, fontWeight: 700, color: '#595966' }}>Customer feedback <span style={{ fontWeight: 500, color: '#7a7a8c' }}>— rate each point from 5 (best) to 0, or NF (not filled) if the customer did not fill the form in (NF is left out of the percentages)</span></span>
+                <span style={{ fontSize: 12.5, color: '#7a7a8c' }}>Feedback %: <strong style={{ color: '#1f1f27' }}>{feedbackPercent(modalState) == null ? '— (answer all ten)' : feedbackPercent(modalState) === 'NF' ? 'NF' : `${feedbackPercent(modalState)}%`}</strong></span>
               </div>
               <div className="form-row">
                 {RATING_ITEMS.map(i => (
