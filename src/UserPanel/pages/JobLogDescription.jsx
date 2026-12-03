@@ -21,6 +21,7 @@ import {
   ChevronRight, ChevronDown, Users, MapPin, Building2, Send
 } from 'lucide-react'
 import { formatDate } from '../../utils/dateFormat'
+import { RATING_ITEMS, RATING_COLS, RATING_CHOICES, feedbackPercent, ratingTone, percentTone } from '../../JLR/serviceRatings'
 
 /* ─────────────────────────────────────────────────────────────
    DB ↔ component field mapping helpers
@@ -81,6 +82,9 @@ const fromDB = row => ({
   accounts: row.accounts || '',
   it: row.it || '',
   submissionDate: row.submission_date ? row.submission_date.slice(0, 10) : '',
+  invoiceSubmissionDate: row.invoice_submission_date ? row.invoice_submission_date.slice(0, 10) : '',
+  // QHSE's ten service ratings (0–5), kept as text so a real 0 stays an answer.
+  ...Object.fromEntries(RATING_COLS.map(col => [col, row[col] === null || row[col] === undefined ? '' : String(row[col])])),
   qhseReceivingDate: row.qhse_receiving_date ? row.qhse_receiving_date.slice(0, 10) : '',
   inventoryReceivingDate: row.inventory_receiving_date ? row.inventory_receiving_date.slice(0, 10) : '',
   accountsReceivingDate: row.accounts_receiving_date ? row.accounts_receiving_date.slice(0, 10) : '',
@@ -135,6 +139,7 @@ const toDB = data => ({
   accounts: data.accounts || null,
   it: data.it || null,
   submission_date: data.submissionDate || null,
+  invoice_submission_date: data.invoiceSubmissionDate || null,
   qhse_receiving_date: data.qhseReceivingDate || null,
   inventory_receiving_date: data.inventoryReceivingDate || null,
   accounts_receiving_date: data.accountsReceivingDate || null,
@@ -151,6 +156,7 @@ const toDB = data => ({
   goods_issue_note: data.goodsIssueNote || null,
   consumption: data.consumption || null,
   gate_pass: data.gatePass || null,
+  ...Object.fromEntries(RATING_COLS.map(col => [col, data[col] === '' || data[col] === null || data[col] === undefined ? null : data[col]])),
 })
 
 /* ─────────────────────────────────────────────────────────────
@@ -285,10 +291,11 @@ const emptyEntry = {
   entryDate: '', vehicleUsed: '', days: '', calculatedDays: '', manPower: '',
   manHours: '', drivenKm: '', jmps: '', tra: '', equipCL: '', vLog: '', tbt: '',
   status: '', completionDate: '', rept: '', exp: '', accounts: '', it: '',
-  submissionDate: '', qhseReceivingDate: '', inventoryReceivingDate: '', accountsReceivingDate: '', itReceivingDate: '',
+  submissionDate: '', invoiceSubmissionDate: '', qhseReceivingDate: '', inventoryReceivingDate: '', accountsReceivingDate: '', itReceivingDate: '',
   source: '', remark: '', remarks: '',
   remarkOperations: '', remarkQhse: '', remarkInventory: '', remarkAccounts: '', remarkIt: '',
   stockRequisition: '', goodsIssueNote: '', consumption: '', gatePass: '',
+  ...Object.fromEntries(RATING_COLS.map(col => [col, ''])),
   // Which rules the entry follows (see isLegacy) and the status it had when opened, so the On Hold
   // switch can give an older entry its own status back.
   statusRules: 2, origStatus: ''
@@ -320,7 +327,7 @@ const isLegacy = (e) => Number(e && e.statusRules) === 1
 // An entry made on or after this day is also judged on its departments' Receiving Dates; older ones are not
 // (the same day as RECEIVING_FROM_YMD in the server's utils/jlrStatus.js).
 const RECEIVING_FROM_YMD = '2026-12-02'
-const RECEIVING_KEYS = ['qhseReceivingDate', 'inventoryReceivingDate', 'accountsReceivingDate', 'itReceivingDate']
+const RECEIVING_KEYS = ['invoiceSubmissionDate', 'qhseReceivingDate', 'inventoryReceivingDate', 'accountsReceivingDate', 'itReceivingDate']
 const needsReceiving = (e) => String((e && e.entryDate) || '').slice(0, 10) >= RECEIVING_FROM_YMD
 const keysFor = (e) => (isLegacy(e) ? REQUIRED_KEYS_V1 : needsReceiving(e) ? [...REQUIRED_KEYS, ...RECEIVING_KEYS] : REQUIRED_KEYS)
 const todayYmd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
@@ -338,7 +345,7 @@ const autoStatusOf = (e) => {
 // the entry reads "In Field" until any department other than Operations has filled in any of its fields,
 // and "At Office" from then on. A department's remarks do not count (a note such as "papers not received"
 // is not the papers arriving). Blank while the job is still running or has no end date.
-const OFFICE_KEYS = ['tra', 'equipCL', 'vLog', 'tbt', 'rept', 'submissionDate', 'exp', 'accounts', 'it', 'stockRequisition', 'goodsIssueNote', 'consumption', 'gatePass',
+const OFFICE_KEYS = ['tra', 'equipCL', 'vLog', 'tbt', 'rept', 'invoiceSubmissionDate', 'exp', 'accounts', 'it', 'stockRequisition', 'goodsIssueNote', 'consumption', 'gatePass',
   'qhseReceivingDate', 'inventoryReceivingDate', 'accountsReceivingDate', 'itReceivingDate']
 const paperworkOf = (e) => {
   // Entries made before 1 July 2026 (the older rules) have no WOL.
@@ -346,7 +353,7 @@ const paperworkOf = (e) => {
   const end = String((e && e.endDate) || '').slice(0, 10)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(end) || end >= todayYmd()) return ''
   // Accounts entering the Invoice Submission means the papers went to the client.
-  if (!/^[–—]*$/.test(String((e && e.submissionDate) ?? '').trim())) return 'Submitted to Client'
+  if (!/^[–—]*$/.test(String((e && e.invoiceSubmissionDate) ?? '').trim())) return 'Submitted to Client'
   return OFFICE_KEYS.some(k => !/^[–—]*$/.test(String(e[k] ?? '').trim())) ? 'At Office' : 'In Field'
 }
 const PAPERWORK_TONES = {
@@ -365,6 +372,18 @@ const PaperworkBadge = ({ value }) => {
   )
 }
 
+// QHSE's service ratings: a 0–5 number in the colour of how good it is, and the ten together as a percentage.
+const RatingBadge = ({ value }) => {
+  if (value === '' || value === null || value === undefined) return <span style={{ color: '#c0c0cc' }}>—</span>
+  const t = ratingTone(value)
+  return <span style={{ display: 'inline-block', minWidth: 22, padding: '2px 7px', borderRadius: 6, fontSize: 12.5, fontWeight: 800, background: t.bg, color: t.color, border: '1px solid ' + t.border }}>{value}</span>
+}
+const PercentBadge = ({ value }) => {
+  if (value === null || value === undefined) return <span style={{ color: '#c0c0cc' }}>—</span>
+  const t = percentTone(value)
+  return <span style={{ display: 'inline-block', padding: '2px 9px', borderRadius: 999, fontSize: 12, fontWeight: 800, background: t.bg, color: t.color, border: '1px solid ' + t.border }}>{value}%</span>
+}
+
 // What an Incomplete entry is still missing, by the department that has to fill it in:
 // [{ dept: 'QHSE', fields: ['TRA', 'V. Log'] }, …] — empty when nothing is missing.
 const REQUIRED_LABELS = {
@@ -372,15 +391,16 @@ const REQUIRED_LABELS = {
   reference: 'Reference', location: 'Location', natureOfJob: 'Nature of Job', startDate: 'Job Start', endDate: 'Job End',
   vehicleUsed: 'Vehicle Plate No.', days: 'Days', calculatedDays: 'Calculated Days', manPower: 'Man Power', manHours: 'Man Hrs',
   drivenKm: 'Driven Km', jmps: 'JMPs', source: 'Region',
-  tra: 'TRA', equipCL: 'Equip C/L', vLog: 'V. Log', tbt: 'TBT', rept: 'REPT', submissionDate: 'Invoice Submission', exp: 'EXP (Expenses)', accounts: 'Accounts', it: 'IT',
+  tra: 'TRA', equipCL: 'Equip C/L', vLog: 'V. Log', tbt: 'TBT', rept: 'REPT', submissionDate: 'Operations Submission', invoiceSubmissionDate: 'Invoice Submission', exp: 'EXP (Expenses)', accounts: 'Accounts', it: 'IT',
   stockRequisition: 'Stock Requisition', goodsIssueNote: 'Goods Issue Note', consumption: 'Consumption', gatePass: 'Gate Pass',
   qhseReceivingDate: 'Receiving Date', inventoryReceivingDate: 'Receiving Date', accountsReceivingDate: 'Receiving Date', itReceivingDate: 'Receiving Date',
 }
 const DEPT_ORDER = [['operations', 'Operations'], ['qhse', 'QHSE'], ['accounts', 'Finance'], ['it', 'IT'], ['inventory', 'Inventory']]
 
 // The Operations fields the form marks with *, which an entry cannot be saved without.
+// (The Entry Date is not here: it is set when the entry is made, and only an admin types one — see handleSubmit.)
 const OPERATIONS_REQUIRED = [
-  ['entryDate', 'Entry Date'], ['client', 'Client'], ['workOrder', 'Work Order'], ['inspectorName', 'Inspector Name'],
+  ['client', 'Client'], ['workOrder', 'Work Order'], ['inspectorName', 'Inspector Name'],
   ['location', 'Location'], ['natureOfJob', 'Nature of Job'], ['startDate', 'Job Start'], ['source', 'Region'],
 ]
 const missingByDept = (e) => {
@@ -437,10 +457,13 @@ const EXPORT_COLUMNS = [
   ['Accounts', 'accounts'],
   ['IT', 'it'],
   ['QHSE Receiving Date', 'qhseReceivingDate'],
+  ...RATING_ITEMS.map(i => [`Feedback: ${i.name}`, i.col]),
+  ['Feedback %', 'feedbackPercent'],
   ['Inventory Receiving Date', 'inventoryReceivingDate'],
   ['Accounts Receiving Date', 'accountsReceivingDate'],
   ['IT Receiving Date', 'itReceivingDate'],
-  ['Invoice Submission', 'submissionDate'],
+  ['Operations Submission', 'submissionDate'],
+  ['Invoice Submission', 'invoiceSubmissionDate'],
   ['Region', 'source'],
   ['Remark', 'remark'],
   ['Remarks', 'remarks'],
@@ -466,7 +489,7 @@ const csvCell = (v) => {
 // and trigger a download. Shared by the date-range export and the filtered
 // export so both produce an identical, import-compatible file.
 // Dates go out the way the site shows them (DD-MM-YYYY); the importer reads that spelling back.
-const EXPORT_DATE_KEYS = new Set(['entryDate', 'startDate', 'endDate', 'completionDate', 'submissionDate', 'qhseReceivingDate', 'inventoryReceivingDate', 'accountsReceivingDate', 'itReceivingDate'])
+const EXPORT_DATE_KEYS = new Set(['entryDate', 'startDate', 'endDate', 'completionDate', 'submissionDate', 'invoiceSubmissionDate', 'qhseReceivingDate', 'inventoryReceivingDate', 'accountsReceivingDate', 'itReceivingDate'])
 const exportCell = (row, key) => (EXPORT_DATE_KEYS.has(key) ? formatDate(row[key], row[key]) : row[key])
 
 const downloadJlrCsv = (rows, label) => {
@@ -507,7 +530,7 @@ const FIELD_DEPT = {
   stockRequisition: 'inventory', goodsIssueNote: 'inventory',
   consumption: 'inventory', gatePass: 'inventory', inventoryReceivingDate: 'inventory', remarkInventory: 'inventory',
   // Accounts
-  exp: 'accounts', accounts: 'accounts', submissionDate: 'accounts', accountsReceivingDate: 'accounts', remarkAccounts: 'accounts',
+  exp: 'accounts', accounts: 'accounts', submissionDate: 'operations', invoiceSubmissionDate: 'accounts', accountsReceivingDate: 'accounts', remarkAccounts: 'accounts',
   // IT
   it: 'it', itReceivingDate: 'it', remarkIt: 'it',
 }
@@ -528,9 +551,9 @@ const calculateDays = (startDate, endDate) => {
 const COL_GROUPS = [
   { label: 'Identification', span: 8, color: '#eef3ff', textColor: '#2f74bf', borderColor: '#c9dcf5' },
   { label: 'Job Details', span: 4, color: '#fff8ef', textColor: '#c87e1c', borderColor: '#ffe4c4' },
-  { label: 'Operational Metrics', span: 8, color: '#f0fff8', textColor: '#1d814c', borderColor: '#c3ecd4' },
+  { label: 'Operational Metrics', span: 9, color: '#f0fff8', textColor: '#1d814c', borderColor: '#c3ecd4' },
   { label: 'Inventory', span: 5, color: '#fff9e6', textColor: '#a87800', borderColor: '#f4dd9d' },
-  { label: 'QHSE', span: 6, color: '#fdf5ff', textColor: '#7c3aed', borderColor: '#ddb8f7' },
+  { label: 'QHSE', span: 17, color: '#fdf5ff', textColor: '#7c3aed', borderColor: '#ddb8f7' },
   { label: 'IT', span: 2, color: '#eefafb', textColor: '#0e7490', borderColor: '#b3dde6' },
   { label: 'Finance', span: 4, color: '#fff5f6', textColor: '#d7263d', borderColor: '#ffd1d8' },
   { label: 'Status & Tracking', span: 3, color: '#f1f5f9', textColor: '#475569', borderColor: '#d5dde7' },
@@ -973,6 +996,7 @@ function JobLogDescription() {
     // screen no longer shows, straight from the row.
     return (json.data ?? []).map(r => ({
       ...fromDB(r),
+      feedbackPercent: (() => { const p = feedbackPercent(fromDB(r)); return p == null ? '' : `${p}%` })(),
       jobTra: r.job_tra || '', envTra: r.env_tra || '', travTra: r.trav_tra || '',
       fmLog: r.fm_log || '', fbForm: r.fb_form || '', iso: r.iso || '',
     }))
@@ -1309,8 +1333,8 @@ function JobLogDescription() {
 
   const openAddModal = () => {
     setModalMode('add'); setEditingId(null)
-    // The entry date is the day the entry is made.
-    setModalState({ ...emptyEntry, sNo: nextSerial, entryDate: '' }); setIsModalOpen(true)
+    // The entry date is the day the entry is made (the server sets it; shown here as it will be saved).
+    setModalState({ ...emptyEntry, sNo: nextSerial, entryDate: todayYmd() }); setIsModalOpen(true)
     setActiveTab('details'); setInspectorChangesList([]); resetInspectorChangeForm()
   }
   const openEditModal = entry => {
@@ -1328,13 +1352,14 @@ function JobLogDescription() {
       status: f('statusManual'), completionDate: f('completionDate'), rept: f('rept'),
       statusRules: entry.statusRules != null ? entry.statusRules : 2, origStatus: f('statusManual'),
       exp: f('exp'), accounts: f('accounts'), it: f('it'),
-      submissionDate: f('submissionDate'), source: f('source'),
+      submissionDate: f('submissionDate'), invoiceSubmissionDate: f('invoiceSubmissionDate'), source: f('source'),
       qhseReceivingDate: f('qhseReceivingDate'), inventoryReceivingDate: f('inventoryReceivingDate'),
       accountsReceivingDate: f('accountsReceivingDate'), itReceivingDate: f('itReceivingDate'), remark: f('remark'), remarks: f('remarks'),
       remarkOperations: f('remarkOperations'), remarkQhse: f('remarkQhse'),
       remarkInventory: f('remarkInventory'), remarkAccounts: f('remarkAccounts'), remarkIt: f('remarkIt'),
       stockRequisition: f('stockRequisition'), goodsIssueNote: f('goodsIssueNote'),
       consumption: f('consumption'), gatePass: f('gatePass'),
+      ...Object.fromEntries(RATING_COLS.map(col => [col, f(col)])),
     })
     setIsModalOpen(true)
   }
@@ -1379,7 +1404,7 @@ function JobLogDescription() {
     // user sees them locked and must not be blocked from saving their own section.
     // A long dash is how an imported entry shows an empty cell, so it counts as empty.
     if (canEdit('operations')) {
-      const missing = OPERATIONS_REQUIRED.filter(([key]) => /^[–—]*$/.test(String(modalState[key] ?? '').trim()))
+      const missing = [...(isAdminContext ? [['entryDate', 'Entry Date']] : []), ...OPERATIONS_REQUIRED].filter(([key]) => /^[–—]*$/.test(String(modalState[key] ?? '').trim()))
       if (missing.length) {
         showToast(`Please fill in: ${missing.map(([, label]) => label).join(', ')}.`, 'error')
         return
@@ -1395,13 +1420,13 @@ function JobLogDescription() {
         res = await fetch(`${API_ENDPOINTS.JOB_LOG}?${actorQuery()}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
+          body: JSON.stringify({ ...payload, edit_entry_date: isAdminContext }),
         })
       } else {
         res = await fetch(`${API_ENDPOINTS.JOB_LOG}/${editingId}?${actorQuery()}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...payload, edit_entry_date: true }),
+          body: JSON.stringify({ ...payload, edit_entry_date: isAdminContext }),
         })
       }
       if (!res.ok) {
@@ -2123,6 +2148,7 @@ function JobLogDescription() {
                   <th title="Km driven">Driven Km</th>
                   <th title="Job Method Procedures">JMPs</th>
                   <th>Region</th>
+                  <th title="Operations: submission">Operations Submission</th>
                   <th title="Stock Requisition">Stock Req</th>
                   <th title="Goods Issue Note">GIN</th>
                   <th>Consumption</th>
@@ -2134,6 +2160,10 @@ function JobLogDescription() {
                   <th title="Tool Box Talk">TBT</th>
                   <th title="Report">REPT</th>
                   <th title="QHSE: date the work order papers were received">QHSE Receiving</th>
+                  {RATING_ITEMS.map(i => (
+                    <th key={i.col} title={`Customer feedback: ${i.label} (QHSE rates it 5 best to 0)`} style={{ minWidth: 84, whiteSpace: 'normal', lineHeight: 1.25 }}>{i.name}</th>
+                  ))}
+                  <th title="The ten feedback ratings together as a percentage of 50; shown once all ten are rated" style={{ minWidth: 70 }}>Feedback %</th>
                   <th title="IT Department">I.T</th>
                   <th title="IT: date the work order papers were received">IT Receiving</th>
                   <th title="Expenses">EXP</th>
@@ -2150,7 +2180,7 @@ function JobLogDescription() {
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={42 + extraCols} style={{ padding: '60px 32px', textAlign: 'center' }}>
+                    <td colSpan={54 + extraCols} style={{ padding: '60px 32px', textAlign: 'center' }}>
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
                         <span style={{ fontSize: 36 }}>⏳</span>
                         <span style={{ fontSize: 15, fontWeight: 600, color: '#7a7a8c' }}>Loading job log entries…</span>
@@ -2159,7 +2189,7 @@ function JobLogDescription() {
                   </tr>
                 ) : entries.length === 0 ? (
                   <tr>
-                    <td colSpan={42 + extraCols} style={{ padding: '60px 32px', textAlign: 'center' }}>
+                    <td colSpan={54 + extraCols} style={{ padding: '60px 32px', textAlign: 'center' }}>
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
                         <ClipboardList size={44} color="#b9c0cf" />
                         <span style={{ fontSize: 16, fontWeight: 700, color: '#1f1f27' }}>No job log entries found</span>
@@ -2259,6 +2289,7 @@ function JobLogDescription() {
                           }}>
                             {rv(entry.source)}</span>
                         </td>
+                        <td className="all-records-cell-date">{rd(entry.submissionDate)}</td>
                         <td className="all-records-cell-text" style={{ fontSize: 12, color: '#a87800' }}>{rv(entry.stockRequisition)}</td>
                         <td className="all-records-cell-text" style={{ fontSize: 12, color: '#a87800' }}>{rv(entry.goodsIssueNote)}</td>
                         <td className="all-records-cell-text" style={{ fontSize: 12, color: '#a87800' }}>{rv(entry.consumption)}</td>
@@ -2270,12 +2301,14 @@ function JobLogDescription() {
                         <td style={{ textAlign: 'center' }}><YesNoBadge value={entry.tbt} /></td>
                         <td style={{ textAlign: 'center' }}><YesNoBadge value={entry.rept} /></td>
                         <td className="all-records-cell-date">{rd(entry.qhseReceivingDate)}</td>
+                        {RATING_ITEMS.map(i => <td key={i.col} style={{ textAlign: 'center' }}><RatingBadge value={entry[i.col]} /></td>)}
+                        <td style={{ textAlign: 'center' }}><PercentBadge value={feedbackPercent(entry)} /></td>
                         <td style={{ textAlign: 'center' }}><YesNoBadge value={entry.it} /></td>
                         <td className="all-records-cell-date">{rd(entry.itReceivingDate)}</td>
                         <td style={{ textAlign: 'center' }}><YesNoBadge value={entry.exp} /></td>
                         <td style={{ textAlign: 'center' }}><YesNoBadge value={entry.accounts} /></td>
                         <td className="all-records-cell-date">{rd(entry.accountsReceivingDate)}</td>
-                        <td className="all-records-cell-date">{rd(entry.submissionDate)}</td>
+                        <td className="all-records-cell-date">{rd(entry.invoiceSubmissionDate)}</td>
                         <td style={{ textAlign: 'center' }}><PaperworkBadge value={paperworkOf(entry)} /></td>
                         <td>
                           <StatusBadge value={shownStatus} />
@@ -2484,14 +2517,20 @@ function JobLogDescription() {
                 <label><span>S#</span>
                   <input type="text" value={modalState.sNo} readOnly
                     style={{ background: '#f4f4f7', color: '#aaa', cursor: 'not-allowed' }} /></label>
-                {/* The Entry Date is typed in (picked) by whoever fills the entry, new or edited, and cannot be left empty. */}
-                <label><span>Entry Date *</span>
-                  <StyledDatePicker value={modalState.entryDate}
-                    max={todayYmd()}
-                    placeholder="Select entry date"
-                    disabled={!canEdit('operations')}
-                    style={modalSelectStyle}
-                    onChange={v => handleModalChange('entryDate', v)} /></label>
+                {/* The Entry Date is the day the entry is made, set automatically. Only an admin can type another one. */}
+                {isAdminContext ? (
+                  <label><span>Entry Date *</span>
+                    <StyledDatePicker value={modalState.entryDate}
+                      max={todayYmd()}
+                      placeholder="Select entry date"
+                      style={modalSelectStyle}
+                      onChange={v => handleModalChange('entryDate', v)} /></label>
+                ) : (
+                  <label><span>Entry Date</span>
+                    <input type="text" value={formatDate(modalState.entryDate) || formatDate(todayYmd())} readOnly tabIndex={-1}
+                      title="The day the entry was made; it is set automatically"
+                      style={{ background: '#f4f4f7', color: '#7a7a8c', cursor: 'not-allowed' }} /></label>
+                )}
                 <div className="field-col"><span>Client *</span>
                   <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
@@ -2671,6 +2710,11 @@ function JobLogDescription() {
                     style={modalSelectStyle}
                     onChange={v => handleModalChange('source', v)}
                   /></label>
+                <label><span>Operations Submission</span>
+                  <StyledDatePicker value={modalState.submissionDate}
+                    disabled={!canEdit('operations')}
+                    style={modalSelectStyle}
+                    onChange={v => handleModalChange('submissionDate', v)} /></label>
               </div>
 
               <label><span>Operations Remarks</span>
@@ -2678,47 +2722,6 @@ function JobLogDescription() {
                   placeholder="Operations notes…"
                   disabled={!canEdit('operations')}
                   onChange={v => handleModalChange('remarkOperations', v)} />
-              </label>
-
-              <ModalSection Icon={MdOutlineHealthAndSafety} title="QHSE" hint="Safety & compliance" />
-              <div className="form-row">
-                <label><span>TRA</span>
-                  <input type="number" min="0" value={modalState.tra}
-                    placeholder="e.g. 3"
-                    disabled={!canEdit('qhse')}
-                    onChange={e => handleModalChange('tra', e.target.value)} /></label>
-                <label><span>TBT</span>
-                  <input type="number" min="0" value={modalState.tbt}
-                    placeholder="e.g. 5"
-                    disabled={!canEdit('qhse')}
-                    onChange={e => handleModalChange('tbt', e.target.value)} /></label>
-                {[['equipCL', 'Equip C/L'], ['vLog', 'V. Log'], ['rept', 'REPT (Report)']].map(([f, l]) => (
-                  <label key={f}><span>{l}</span>
-                    <StyledSelect
-                      value={modalState[f]}
-                      disabled={!canEdit('qhse')}
-                      // Legacy rows may hold an older value (e.g. "Done") — keep it
-                      // selectable so editing an entry never silently clears it.
-                      options={modalState[f] && !QHSE_OPTIONS.includes(modalState[f])
-                        ? [...QHSE_OPTIONS, modalState[f]]
-                        : QHSE_OPTIONS}
-                      emptyOptionLabel="— Select —"
-                      style={modalSelectStyle}
-                      onChange={v => handleModalChange(f, v)}
-                    />
-                  </label>
-                ))}
-                <label><span>Receiving Date</span>
-                  <StyledDatePicker value={modalState.qhseReceivingDate}
-                    disabled={!canEdit('qhse')}
-                    style={modalSelectStyle}
-                    onChange={v => handleModalChange('qhseReceivingDate', v)} /></label>
-              </div>
-              <label><span>QHSE Remarks</span>
-                <SpellField as="textarea" rows={2} spellCheck lang="en" style={{ width: '100%', boxSizing: 'border-box' }} value={modalState.remarkQhse}
-                  placeholder="QHSE notes…"
-                  disabled={!canEdit('qhse')}
-                  onChange={v => handleModalChange('remarkQhse', v)} />
               </label>
 
               <ModalSection Icon={BsBoxSeam} title="Inventory" hint="Stock & materials" />
@@ -2756,14 +2759,28 @@ function JobLogDescription() {
                   onChange={v => handleModalChange('remarkInventory', v)} />
               </label>
 
-              <ModalSection Icon={BsWallet2} title="Accounts" hint="Expenses & sign-off" />
+              <ModalSection Icon={MdOutlineHealthAndSafety} title="QHSE" hint="Safety & compliance" />
               <div className="form-row">
-                {[['exp', 'EXP (Expenses)'], ['accounts', 'Accounts']].map(([f, l]) => (
+                <label><span>TRA</span>
+                  <input type="number" min="0" value={modalState.tra}
+                    placeholder="e.g. 3"
+                    disabled={!canEdit('qhse')}
+                    onChange={e => handleModalChange('tra', e.target.value)} /></label>
+                <label><span>TBT</span>
+                  <input type="number" min="0" value={modalState.tbt}
+                    placeholder="e.g. 5"
+                    disabled={!canEdit('qhse')}
+                    onChange={e => handleModalChange('tbt', e.target.value)} /></label>
+                {[['equipCL', 'Equip C/L'], ['vLog', 'V. Log'], ['rept', 'REPT (Report)']].map(([f, l]) => (
                   <label key={f}><span>{l}</span>
                     <StyledSelect
                       value={modalState[f]}
-                      disabled={!canEdit('accounts')}
-                      options={['Yes', 'No', 'Done', 'Pending']}
+                      disabled={!canEdit('qhse')}
+                      // Legacy rows may hold an older value (e.g. "Done") — keep it
+                      // selectable so editing an entry never silently clears it.
+                      options={modalState[f] && !QHSE_OPTIONS.includes(modalState[f])
+                        ? [...QHSE_OPTIONS, modalState[f]]
+                        : QHSE_OPTIONS}
                       emptyOptionLabel="— Select —"
                       style={modalSelectStyle}
                       onChange={v => handleModalChange(f, v)}
@@ -2771,21 +2788,34 @@ function JobLogDescription() {
                   </label>
                 ))}
                 <label><span>Receiving Date</span>
-                  <StyledDatePicker value={modalState.accountsReceivingDate}
-                    disabled={!canEdit('accounts')}
+                  <StyledDatePicker value={modalState.qhseReceivingDate}
+                    disabled={!canEdit('qhse')}
                     style={modalSelectStyle}
-                    onChange={v => handleModalChange('accountsReceivingDate', v)} /></label>
-                <label><span>Invoice Submission</span>
-                  <StyledDatePicker value={modalState.submissionDate}
-                    disabled={!canEdit('accounts')}
-                    style={modalSelectStyle}
-                    onChange={v => handleModalChange('submissionDate', v)} /></label>
+                    onChange={v => handleModalChange('qhseReceivingDate', v)} /></label>
               </div>
-              <label><span>Accounts Remarks</span>
-                <SpellField as="textarea" rows={2} spellCheck lang="en" style={{ width: '100%', boxSizing: 'border-box' }} value={modalState.remarkAccounts}
-                  placeholder="Accounts notes…"
-                  disabled={!canEdit('accounts')}
-                  onChange={v => handleModalChange('remarkAccounts', v)} />
+              <div style={{ margin: '14px 0 6px', display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 12.5, fontWeight: 700, color: '#595966' }}>Customer feedback <span style={{ fontWeight: 500, color: '#7a7a8c' }}>— rate each point from 5 (best) to 0</span></span>
+                <span style={{ fontSize: 12.5, color: '#7a7a8c' }}>Feedback %: <strong style={{ color: '#1f1f27' }}>{feedbackPercent(modalState) == null ? '— (rate all ten)' : `${feedbackPercent(modalState)}%`}</strong></span>
+              </div>
+              <div className="form-row">
+                {RATING_ITEMS.map(i => (
+                  <label key={i.col} title={i.label}><span>{i.name}</span>
+                    <StyledSelect
+                      value={modalState[i.col]}
+                      disabled={!canEdit('qhse')}
+                      options={RATING_CHOICES}
+                      emptyOptionLabel="— Rate —"
+                      style={modalSelectStyle}
+                      onChange={v => handleModalChange(i.col, v)}
+                    />
+                  </label>
+                ))}
+              </div>
+              <label><span>QHSE Remarks</span>
+                <SpellField as="textarea" rows={2} spellCheck lang="en" style={{ width: '100%', boxSizing: 'border-box' }} value={modalState.remarkQhse}
+                  placeholder="QHSE notes…"
+                  disabled={!canEdit('qhse')}
+                  onChange={v => handleModalChange('remarkQhse', v)} />
               </label>
 
               <ModalSection Icon={BsLaptop} title="IT" hint="IT sign-off" />
@@ -2810,6 +2840,38 @@ function JobLogDescription() {
                   placeholder="IT notes…"
                   disabled={!canEdit('it')}
                   onChange={v => handleModalChange('remarkIt', v)} />
+              </label>
+
+              <ModalSection Icon={BsWallet2} title="Finance" hint="Expenses & invoicing" />
+              <div className="form-row">
+                {[['exp', 'EXP (Expenses)'], ['accounts', 'Accounts']].map(([f, l]) => (
+                  <label key={f}><span>{l}</span>
+                    <StyledSelect
+                      value={modalState[f]}
+                      disabled={!canEdit('accounts')}
+                      options={['Yes', 'No', 'Done', 'Pending']}
+                      emptyOptionLabel="— Select —"
+                      style={modalSelectStyle}
+                      onChange={v => handleModalChange(f, v)}
+                    />
+                  </label>
+                ))}
+                <label><span>Receiving Date</span>
+                  <StyledDatePicker value={modalState.accountsReceivingDate}
+                    disabled={!canEdit('accounts')}
+                    style={modalSelectStyle}
+                    onChange={v => handleModalChange('accountsReceivingDate', v)} /></label>
+                <label><span>Invoice Submission</span>
+                  <StyledDatePicker value={modalState.invoiceSubmissionDate}
+                    disabled={!canEdit('accounts')}
+                    style={modalSelectStyle}
+                    onChange={v => handleModalChange('invoiceSubmissionDate', v)} /></label>
+              </div>
+              <label><span>Accounts Remarks</span>
+                <SpellField as="textarea" rows={2} spellCheck lang="en" style={{ width: '100%', boxSizing: 'border-box' }} value={modalState.remarkAccounts}
+                  placeholder="Accounts notes…"
+                  disabled={!canEdit('accounts')}
+                  onChange={v => handleModalChange('remarkAccounts', v)} />
               </label>
 
               <div className="modal-actions">

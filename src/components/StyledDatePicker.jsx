@@ -43,7 +43,18 @@ function StyledDatePicker({ value, onChange, min, max, placeholder = 'Select dat
   const selectedDate = toDateOnly(value)
   const minDate = toDateOnly(min)
   const maxDate = toDateOnly(max)
-  const [viewDate, setViewDate] = useState(() => selectedDate || minDate || new Date())
+  // The month the calendar opens on: the picked date's; with none picked, the current month — not the
+  // min's (a "To" filter whose min is an old "From" must not open on that old month). Today is only moved
+  // when it falls outside the allowed range (before min, after max), so the calendar never opens on days
+  // that can't be picked.
+  const startView = () => {
+    if (selectedDate) return selectedDate
+    const today = new Date()
+    if (minDate && today < minDate) return minDate
+    if (maxDate && today > maxDate) return maxDate
+    return today
+  }
+  const [viewDate, setViewDate] = useState(startView)
   const wrapperRef = useRef(null)
   const panelRef = useRef(null)
   const yearListRef = useRef(null)
@@ -75,7 +86,7 @@ function StyledDatePicker({ value, onChange, min, max, placeholder = 'Select dat
 
   useLayoutEffect(() => {
     if (!open) return
-    setViewDate(selectedDate || minDate || new Date())
+    setViewDate(startView())
     setView('days')
     updateRect()
     // eslint-disable-next-line react-hooks/exhaustive-deps
