@@ -1740,10 +1740,15 @@ function JobLogDescription() {
   // Clicking a card filters the table to what it counts, and clicking it again
   // clears that filter. With one card picked the others grey out, so the bar
   // shows what the table below is now listing.
+  // One card at a time: picking a status card lets go of a picked WOL card, and the other way round.
   const applyStatusFilter = (value) => {
     setStatusFilter(prev => (prev === value ? 'all' : value))
+    setWolFilter('all')
   }
-  const applyWolFilter = (value) => setWolFilter(prev => (prev === value ? 'all' : value))
+  const applyWolFilter = (value) => {
+    setWolFilter(prev => (prev === value ? 'all' : value))
+    setStatusFilter('all')
+  }
   const anyStatusPicked = statusFilter !== 'all'
   const anyWolPicked = wolFilter !== 'all'
 
@@ -1773,7 +1778,8 @@ function JobLogDescription() {
       boxShadow: T.statCardShadow(accent),
       cursor: clickable ? 'pointer' : 'default',
       transition: 'filter 0.25s ease, opacity 0.25s ease, border-color 0.2s ease, transform 0.2s ease',
-      ...(dimmed ? { filter: 'grayscale(1)', opacity: 0.45 } : null),
+      // The cards not picked are softened, not erased: still readable, clearly not the chosen one.
+      ...(dimmed ? { filter: 'grayscale(0.6)', opacity: 0.72 } : null),
     }}
       onMouseEnter={clickable ? (e) => {
         if (!active) e.currentTarget.style.border = `2px solid ${accent}`
