@@ -88,6 +88,12 @@ const HeaderSearchBar = ({ onSearch, placeholder = 'Search…', minChars = 2, on
             setShowResults(true);
             onFocus?.();
           }}
+          // A click on a box that is still focused (its results were closed by another pop-up) opens them again,
+          // and closes the others the same way a fresh focus does.
+          onClick={() => {
+            setShowResults(true);
+            onFocus?.();
+          }}
           className="search-cluster-input"
           style={{
             background: 'transparent',

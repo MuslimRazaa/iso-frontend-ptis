@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Eye, Pencil, Trash2, Search, Calendar, Download } from 'lucide-react'
+import { Eye, Pencil, Trash2, Search, Calendar, Download, FileDown, Upload } from 'lucide-react'
 import { API_ENDPOINTS } from '../../config/api'
 import { showToast } from '../../components/Toast'
 import { getActorId, getActorName } from '../../utils/actorIdentity'
@@ -13,6 +13,7 @@ import ClearFilterButton from '../../components/ClearFilterButton'
 import StyledSelect from '../../components/StyledSelect'
 import StyledDatePicker from '../../components/StyledDatePicker'
 import PreviewModal from '../components/TemplatePreviewModal'
+import { exportTemplateFile, readTemplateFile, saveTemplate, importOver } from '../utils/templateTransfer'
 
 const PAGE_SIZE = 100
 
@@ -151,6 +152,55 @@ function TemplatesList() {
     }
   }
 
+  // ── Export / Import (moving a template from one ISO Forms to another, e.g. a local copy to the live site) ──
+  const importInput = useRef(null)
+  const [importing, setImporting] = useState(null)   // { file template, match: existing template or null }
+  const [importBusy, setImportBusy] = useState(false)
+
+  const handleExport = async (template) => {
+    try { await exportTemplateFile(template.id); showToast('Template exported', 'success') }
+    catch (e) { showToast(`Could not export: ${e.message}`, 'error') }
+  }
+
+  const onImportFile = async (e) => {
+    const file = e.target.files && e.target.files[0]
+    e.target.value = ''
+    if (!file) return
+    try {
+      const t = await readTemplateFile(file)
+      const norm = (v) => String(v || '').trim().toLowerCase()
+      // The same form here: the same form code, else the same name.
+      const match = (t.formCode && templates.find(x => norm(x.formCode) === norm(t.formCode)))
+        || templates.find(x => norm(x.name) === norm(t.name)) || null
+      setImporting({ t, match })
+    } catch (err) {
+      showToast(err.message, 'error')
+    }
+  }
+
+  const runImport = async (mode) => {
+    if (!importing) return
+    const { t, match } = importing
+    setImportBusy(true)
+    try {
+      if (mode === 'over' && match) {
+        const r = await importOver(match.id, t)
+        showToast(`"${match.name}" updated from the file — ${r.kept} field${r.kept === 1 ? '' : 's'} kept their place in the forms already submitted${r.added ? `, ${r.added} new` : ''}${r.dropped ? `, ${r.dropped} no longer on the form` : ''}.`, 'success')
+      } else {
+        // A name already in use gets "(imported)" so the new one can be told apart.
+        const taken = templates.some(x => String(x.name || '').trim().toLowerCase() === String(t.name).trim().toLowerCase())
+        await saveTemplate({ template: { ...t, name: taken ? `${t.name} (imported)` : t.name } })
+        showToast('Template imported', 'success')
+      }
+      setImporting(null)
+      load()
+    } catch (err) {
+      showToast(`Could not import: ${err.message}`, 'error')
+    } finally {
+      setImportBusy(false)
+    }
+  }
+
   const handleDelete = async (id) => {
     if (!window.confirm('Delete this template? Forms already submitted from it will keep their data.')) return
     const actorId = getActorId()
@@ -177,9 +227,16 @@ function TemplatesList() {
           <h1 style={{ margin: '4px 0 0', fontSize: 26, fontWeight: 800, color: '#14141c' }}>Manage Templates</h1>
         </div>
         {isAdmin && (
-          <Link to={`${base}/templates/new`} style={{ textDecoration: 'none' }}>
-            <button className="primary-btn">+ New Template</button>
-          </Link>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <button type="button" className="ghost-btn" onClick={() => importInput.current?.click()} title="Add or update a template from a file exported from another ISO Forms"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <Upload size={16} /> Import Template
+            </button>
+            <input ref={importInput} type="file" accept=".json,application/json" hidden onChange={onImportFile} />
+            <Link to={`${base}/templates/new`} style={{ textDecoration: 'none' }}>
+              <button className="primary-btn">+ New Template</button>
+            </Link>
+          </div>
         )}
       </div>
 
@@ -335,6 +392,14 @@ function TemplatesList() {
                             >
                               <Download size={15} />
                             </button>
+                            <button
+                              type="button"
+                              title="Export template (.json) — to import it into another ISO Forms"
+                              className="ghost-btn small"
+                              onClick={() => handleExport(t)}
+                            >
+                              <FileDown size={15} />
+                            </button>
                             <Link to={`${base}/templates/${t.id}/edit`} style={{ textDecoration: 'none' }}>
                               <button type="button" title="Edit template" className="ghost-btn small">
                                 <Pencil size={15} />
@@ -370,6 +435,29 @@ function TemplatesList() {
 
       {previewTemplate && (
         <PreviewModal template={previewTemplate} onClose={() => setPreviewTemplate(null)} />
+      )}
+
+      {importing && (
+        <div onClick={() => !importBusy && setImporting(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(20,20,28,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, zIndex: 1000 }}>
+          <div onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" style={{ background: '#fff', borderRadius: 16, padding: 24, maxWidth: 520, width: '100%', boxShadow: '0 20px 60px rgba(0,0,0,0.25)' }}>
+            <h3 style={{ margin: '0 0 6px', fontSize: 18 }}>Import "{importing.t.name}"{importing.t.formCode ? ` (${importing.t.formCode})` : ''}</h3>
+            <p style={{ margin: '0 0 16px', fontSize: 14, color: '#595966', lineHeight: 1.55 }}>
+              {importing.t.fields.length} fields, with its PDF.
+              {importing.match
+                ? <> This site already has <strong>"{importing.match.name}"</strong>. Updating it replaces its fields and PDF with the file's; the forms already submitted from it are kept, and the fields that are the same keep their values. Its approval roles and location presets stay as they are.</>
+                : <> No template here has this form code or name, so it will be added as a new template.</>}
+            </p>
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+              <button type="button" className="ghost-btn" disabled={importBusy} onClick={() => setImporting(null)}>Cancel</button>
+              {importing.match && (
+                <button type="button" className="ghost-btn" disabled={importBusy} onClick={() => runImport('new')}>Add as a new template</button>
+              )}
+              <button type="button" className="primary-btn" disabled={importBusy} onClick={() => runImport(importing.match ? 'over' : 'new')}>
+                {importBusy ? 'Importing…' : importing.match ? `Update "${importing.match.name}"` : 'Add template'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )

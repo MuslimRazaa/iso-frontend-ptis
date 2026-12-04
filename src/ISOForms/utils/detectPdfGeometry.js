@@ -160,6 +160,56 @@ export async function extractPageGeometry(page, OPS) {
   }
 }
 
+/**
+ * The lowest point anything is drawn at on a page — a line, a shape, an image (a footer strip) or a piece of
+ * text — in page space (y runs upward). A filled box the size of the page is a background and does not count.
+ * Used to know how much free space a page has at its foot. Infinity when nothing is drawn.
+ */
+export async function lowestContentY(page, OPS) {
+  let lowest = Infinity
+  const [vx0, vy0, vx1, vy1] = page.view || [0, 0, 0, 0]
+  const pageW = vx1 - vx0, pageH = vy1 - vy0
+  try {
+    const ops = await page.getOperatorList()
+    let ctm = IDENTITY.slice()
+    const stack = []
+    const images = new Set([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject,
+      OPS.paintImageXObjectRepeat, OPS.paintJpegXObject].filter(v => v !== undefined))
+    for (let i = 0; i < ops.fnArray.length; i++) {
+      const fn = ops.fnArray[i]
+      if (fn === OPS.save) stack.push(ctm.slice())
+      else if (fn === OPS.restore) ctm = stack.pop() || IDENTITY.slice()
+      else if (fn === OPS.transform) ctm = mul(ctm, ops.argsArray[i])
+      else if (fn === OPS.constructPath) {
+        const args = ops.argsArray[i]
+        const b = pathBounds(args?.[2], ctm) || (() => {
+          const segs = pathSegments(args?.[1], ctm)
+          return segs.length ? { y: Math.min(...segs.map(s => s.y)), w: 1, h: 1 } : null
+        })()
+        if (!b) continue
+        if (b.w >= pageW * 0.9 && b.h >= pageH * 0.9) continue   // a page-sized background
+        lowest = Math.min(lowest, b.y)
+      } else if (images.has(fn)) {
+        // An image fills the unit square under the current transform.
+        const ys = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => apply(ctm, x, y)[1])
+        const bottom = Math.min(...ys)
+        const height = Math.max(...ys) - bottom
+        if (height >= pageH * 0.9) continue
+        lowest = Math.min(lowest, bottom)
+      }
+    }
+  } catch { /* no operator list: text alone decides */ }
+  try {
+    const tc = await page.getTextContent()
+    for (const item of tc.items || []) {
+      if (!item.str || !item.str.trim()) continue
+      const y = item.transform[5] - Math.abs(item.height || 0) * 0.25
+      if (Number.isFinite(y)) lowest = Math.min(lowest, y)
+    }
+  } catch { /* nothing to add */ }
+  return lowest
+}
+
 const GRID_TOL = 3
 
 const clusterValues = (values, tol) => {

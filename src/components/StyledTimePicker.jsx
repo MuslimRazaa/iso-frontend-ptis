@@ -75,11 +75,14 @@ function StyledTimePicker({ value, onChange, placeholder = 'Select time', disabl
     const r = wrapperRef.current.getBoundingClientRect()
     const margin = 12
     const width = Math.max(r.width, 220)
-    const height = panelRef.current?.offsetHeight || 260
+    // Upward holds the panel's bottom edge at the field, and with no room either way it is cut to the room there
+    // is (from the top when it opens upward) and scrolls inside — as every dropdown on the site does.
+    const natural = panelRef.current?.scrollHeight || 260
     const left = Math.max(margin, Math.min(r.left, window.innerWidth - margin - width))
-    const openUpward = window.innerHeight - r.bottom < height + 8 && r.top > height
-    const top = openUpward ? Math.max(margin, r.top - height - 4) : r.bottom + 4
-    return { top, left, width }
+    const below = window.innerHeight - r.bottom - 4 - margin
+    const above = r.top - 4 - margin
+    if (below < natural && above > below) return { bottom: window.innerHeight - r.top + 4, left, width, maxHeight: Math.max(60, above) }
+    return { top: r.bottom + 4, left, width, maxHeight: Math.max(60, below) }
   }, [])
 
   useLayoutEffect(() => {
@@ -97,7 +100,9 @@ function StyledTimePicker({ value, onChange, placeholder = 'Select time', disabl
       if (panelRef.current?.contains(e.target)) return
       const r = computeRect()
       if (r && panelRef.current) {
-        panelRef.current.style.top = `${r.top}px`
+        panelRef.current.style.top = r.top != null ? `${r.top}px` : 'auto'
+        panelRef.current.style.bottom = r.bottom != null ? `${r.bottom}px` : 'auto'
+        panelRef.current.style.maxHeight = `${r.maxHeight}px`
         panelRef.current.style.left = `${r.left}px`
       }
     }
@@ -169,9 +174,9 @@ function StyledTimePicker({ value, onChange, placeholder = 'Select time', disabl
         <div
           ref={panelRef}
           style={{
-            position: 'fixed', top: rect.top, left: rect.left, width: rect.width, zIndex: 10500,
+            position: 'fixed', top: rect.top, bottom: rect.bottom, left: rect.left, width: rect.width, zIndex: 10500,
             background: '#fff', border: '1px solid #e0e0e6', borderRadius: 12,
-            boxShadow: '0 12px 32px rgba(0,0,0,0.14)', padding: 12, boxSizing: 'border-box',
+            boxShadow: '0 12px 32px rgba(0,0,0,0.14)', padding: 12, boxSizing: 'border-box', maxHeight: rect.maxHeight, overflowY: 'auto',
             ...panelStyle,
           }}
         >

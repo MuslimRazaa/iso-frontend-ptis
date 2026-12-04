@@ -25,6 +25,18 @@ export const RATING_ITEMS = [
 ]
 export const RATING_COLS = RATING_ITEMS.map(i => i.col)
 
+/**
+ * The entry's ratings after `col` is set to `value`. NF is the whole form not being filled in, so it is all
+ * ten or none: choosing NF on one point sets all ten to NF; taking a point off NF (to a number, or to blank)
+ * lets the other nine NF go blank, so a half-NF form cannot be made.
+ */
+export function withRating(state, col, value) {
+  const next = { ...state, [col]: value }
+  if (value === NF) { for (const c of RATING_COLS) next[c] = NF; return next }
+  if (state[col] === NF) { for (const c of RATING_COLS) if (c !== col && state[c] === NF) next[c] = '' }
+  return next
+}
+
 const answered = (v) => v !== '' && v !== null && v !== undefined
 const isNF = (v) => String(v).trim().toUpperCase() === NF
 const isNumber = (v) => answered(v) && !isNF(v) && Number.isFinite(Number(v))

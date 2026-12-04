@@ -5,6 +5,7 @@ import PaginationBar from '../../components/PaginationBar'
 import ClearFilterButton from '../../components/ClearFilterButton'
 import StyledSelect from '../../components/StyledSelect'
 import MultiSelect from '../../components/MultiSelect'
+import SearchSelect from '../../components/SearchSelect'
 import WorkOrderTagInput from '../../components/WorkOrderTagInput'
 import WorkOrderCell from '../../components/WorkOrderCell'
 import StyledDatePicker from '../../components/StyledDatePicker'
@@ -21,7 +22,7 @@ import {
   ChevronRight, ChevronDown, Users, MapPin, Building2, Send
 } from 'lucide-react'
 import { formatDate } from '../../utils/dateFormat'
-import { RATING_ITEMS, RATING_COLS, RATING_CHOICES, feedbackPercent, ratingTone, percentTone } from '../../JLR/serviceRatings'
+import { RATING_ITEMS, RATING_COLS, RATING_CHOICES, feedbackPercent, ratingTone, percentTone, withRating } from '../../JLR/serviceRatings'
 
 /* ─────────────────────────────────────────────────────────────
    DB ↔ component field mapping helpers
@@ -683,98 +684,6 @@ function ModalSection({ Icon, title, hint }) {
   )
 }
 
-/* Single-select, searchable dropdown (used for Client & Location).
-   Pass onAdd to allow admins to add a new value inline ("+ Add …"). */
-function SearchSelect({ value, onChange, options, placeholder = 'Select…', searchPlaceholder = 'Search…', disabled, onAdd }) {
-  const [open, setOpen] = useState(false)
-  const [query, setQuery] = useState('')
-  const ref = useRef(null)
-
-  useEffect(() => {
-    const handler = (e) => { if (ref.current && !ref.current.contains(e.target)) { setOpen(false); setQuery('') } }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [])
-
-  const q = query.trim()
-  const filtered = options.filter(o => o.toLowerCase().includes(q.toLowerCase()))
-  const canAdd = !!onAdd && q.length > 0 && !options.some(o => o.toLowerCase() === q.toLowerCase())
-
-  const pick = (name) => { onChange(name); setOpen(false); setQuery('') }
-  const doAdd = async () => {
-    const added = (onAdd && await onAdd(q)) || q
-    if (added) pick(added)
-  }
-
-  return (
-    <div ref={ref} style={{ position: 'relative' }}>
-      <div
-        onClick={() => { if (!disabled) setOpen(o => !o) }}
-        style={{
-          minHeight: 42, width: '100%', boxSizing: 'border-box', display: 'flex', alignItems: 'center',
-          padding: '0 36px 0 12px', border: '1px solid #e0e0e6', borderRadius: 8,
-          background: disabled ? '#f4f4f7' : '#ffffff',
-          color: disabled ? '#aaa' : (value ? '#1f1f27' : '#9a9aaa'),
-          cursor: disabled ? 'not-allowed' : 'pointer', position: 'relative', fontSize: 14,
-        }}
-      >
-        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {value || placeholder}
-        </span>
-        <span style={{
-          position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)',
-          color: '#9a9aaa', fontSize: 11, pointerEvents: 'none',
-        }}>▼</span>
-      </div>
-
-      {open && !disabled && (
-        <div style={{
-          position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0, zIndex: 50,
-          background: '#fff', border: '1px solid #e0e0e6', borderRadius: 8,
-          boxShadow: '0 8px 24px rgba(0,0,0,0.12)', maxHeight: 240, overflowY: 'auto',
-        }}>
-          <div style={{ padding: 8, borderBottom: '1px solid #efeff2', position: 'sticky', top: 0, background: '#fff' }}>
-            <input
-              autoFocus
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={searchPlaceholder}
-              style={{
-                width: '100%', boxSizing: 'border-box', padding: '8px 10px',
-                border: '1px solid #e0e0e6', borderRadius: 6, fontSize: 13, outline: 'none',
-              }}
-            />
-          </div>
-          {canAdd && (
-            <div onClick={doAdd}
-              style={{ padding: '9px 14px', cursor: 'pointer', fontSize: 13.5, color: '#d7263d', fontWeight: 600, borderBottom: '1px solid #efeff2' }}>
-              + Add “{q}”
-            </div>
-          )}
-          {filtered.length === 0 && !canAdd && (
-            <div style={{ padding: '12px 14px', color: '#9a9aaa', fontSize: 13 }}>No matches</div>
-          )}
-          {filtered.map(name => {
-            const isSel = name === value
-            return (
-              <div key={name} onClick={() => pick(name)}
-                style={{
-                  padding: '9px 14px', cursor: 'pointer', fontSize: 13.5,
-                  background: isSel ? '#fdf2f3' : '#fff', color: '#1f1f27',
-                }}
-                onMouseEnter={e => { if (!isSel) e.currentTarget.style.background = '#f7f7f9' }}
-                onMouseLeave={e => { if (!isSel) e.currentTarget.style.background = '#fff' }}
-              >
-                {name}
-              </div>
-            )
-          })}
-        </div>
-      )}
-    </div>
-  )
-}
-
 /* ═══════════════════════════════════════════════════════════════
    Main component
 ═══════════════════════════════════════════════════════════════ */
@@ -857,6 +766,8 @@ function JobLogDescription() {
     if (jlrPerms.full) return true            // full access overrides
     return !!jlrPerms[dept]
   }
+  // Reference belongs to Operations, but Finance fills it in as well.
+  const canEditReference = canEdit('operations') || canEdit('accounts')
   // Putting a job on hold is Operations' call alone — other departments see the switch, not use it.
   const canHold = !!(jlrPerms && jlrPerms.operations)
   const canAccessAnyJlr = jlrPerms && (
@@ -935,6 +846,8 @@ function JobLogDescription() {
   useEffect(() => {
     if (deptFilter !== 'all' && !['all', 'completed', 'incomplete', 'in progress', 'on hold'].includes(String(statusFilter).toLowerCase())) setStatusFilter('all')
   }, [deptFilter]) // eslint-disable-line react-hooks/exhaustive-deps
+  // One entry alone, when arriving from a report's link (?entry=<id>); cleared by Clear Filter.
+  const [entryFilter, setEntryFilter] = useState('')
   const [sortBy, setSortBy] = useState('entryDesc') // entryDesc | entryAsc | sNoDesc | sNoAsc | clientAsc
   const [dateFrom, setDateFrom] = useState('') // entry-date range filter (inclusive)
   const [dateTo, setDateTo] = useState('')
@@ -1021,7 +934,7 @@ function JobLogDescription() {
   const queryRef = useRef(null)
   queryRef.current = {
     page: currentPage, search: debouncedSearch, status: statusFilter, source: sourceFilter,
-    sort: sortBy, from: dateFrom, to: dateTo, dept: deptFilter, wol: wolFilter,
+    sort: sortBy, from: dateFrom, to: dateTo, dept: deptFilter, wol: wolFilter, entry: entryFilter,
   }
   const filterParams = (q) => {
     const params = {}
@@ -1030,13 +943,14 @@ function JobLogDescription() {
     if (q.status && q.status !== 'all') params.status = q.status === STATUS_PENDING_ANY ? 'pending' : q.status
     if (q.source && q.source !== 'all') params.source = q.source
     if (q.wol && q.wol !== 'all') params.wol = q.wol
+    if (q.entry) params.entry = q.entry
     if (q.from) params.from = q.from
     if (q.to) params.to = q.to
     if (q.sort) params.sort = q.sort
     return params
   }
   useEffect(() => { setSelectedIds(new Set()) },
-    [currentPage, debouncedSearch, statusFilter, sourceFilter, wolFilter, deptFilter, dateFrom, dateTo, sortBy])
+    [currentPage, debouncedSearch, statusFilter, sourceFilter, wolFilter, deptFilter, dateFrom, dateTo, sortBy, entryFilter])
   const fetchSeq = useRef(0)
   const loadedOnce = useRef(false)
   const fetchEntries = useCallback(async () => {
@@ -1066,7 +980,7 @@ function JobLogDescription() {
 
   // Reload when the page or any filter changes. A filter change goes back to page 1
   // first (that change reloads), so it does not ask for a page that may not exist.
-  const filterKey = [debouncedSearch, statusFilter, sourceFilter, wolFilter, sortBy, dateFrom, dateTo, deptFilter].join('\u0001')
+  const filterKey = [debouncedSearch, statusFilter, sourceFilter, wolFilter, sortBy, dateFrom, dateTo, deptFilter, entryFilter].join('\u0001')
   const prevFilterKey = useRef(filterKey)
   useEffect(() => {
     if (prevFilterKey.current !== filterKey) {
@@ -1286,6 +1200,16 @@ function JobLogDescription() {
     setSearchParams(prev => { const next = new URLSearchParams(prev); next.delete('q'); return next }, { replace: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams])
+
+  // Arriving from a report's link (?entry=<id>): that entry alone, with its other work orders opened.
+  useEffect(() => {
+    const id = searchParams.get('entry')
+    if (!id || !/^\d+$/.test(id)) return
+    setEntryFilter(id)
+    setExpandedWo(new Set([Number(id)]))
+    setSearchParams(prev => { const next = new URLSearchParams(prev); next.delete('entry'); return next }, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams])
   const sourceOptions = serverMeta.sources
 
   // Any active table filter/search? (sort order isn't a filter.) When true, the
@@ -1293,7 +1217,7 @@ function JobLogDescription() {
   // the user is currently looking at, bypassing the date-range modal.
   const hasActiveFilters =
     searchTerm.trim() !== '' || statusFilter !== 'all' || sourceFilter !== 'all' || wolFilter !== 'all' || deptFilter !== 'all' ||
-    dateFrom !== '' || dateTo !== ''
+    dateFrom !== '' || dateTo !== '' || entryFilter !== ''
 
   const handleExportClick = async () => {
     if (exporting) return
@@ -1360,7 +1284,8 @@ function JobLogDescription() {
     setIsModalOpen(false); setModalMode('add'); setEditingId(null); setModalState(emptyEntry)
     setActiveTab('details'); setInspectorChangesList([]); resetInspectorChangeForm()
   }
-  const handleModalChange = (k, v) => setModalState(p => ({ ...p, [k]: v }))
+  // A rating follows the NF rule (NF on one point is NF on all ten); every other field is just set.
+  const handleModalChange = (k, v) => setModalState(p => (RATING_COLS.includes(k) ? withRating(p, k, v) : { ...p, [k]: v }))
 
   // Man Hours is auto-calculated: Calculated Days × Man Power × 10 (not manual).
   useEffect(() => {
@@ -2078,9 +2003,17 @@ function JobLogDescription() {
         {/* Clear */}
         <ClearFilterButton
           visible={hasActiveFilters}
-          onClick={() => { setSearchTerm(''); setStatusFilter('all'); setSourceFilter('all'); setWolFilter('all'); setDeptFilter('all'); setDateFrom(''); setDateTo(''); setSortBy('entryDesc') }}
+          onClick={() => { setSearchTerm(''); setStatusFilter('all'); setSourceFilter('all'); setWolFilter('all'); setDeptFilter('all'); setDateFrom(''); setDateTo(''); setSortBy('entryDesc'); setEntryFilter('') }}
         />
       </div>
+
+      {/* Arrived from a report's link: say why only one entry is listed */}
+      {entryFilter && (
+        <div style={{ margin: '0 0 12px', padding: '10px 16px', borderRadius: 14, background: '#f0f7ff', border: '1px solid #d4e6f7', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', fontSize: 13, color: '#2f74bf' }}>
+          <span>Showing only the entry you opened from the report.</span>
+          <button type="button" onClick={() => setEntryFilter('')} style={{ border: 'none', background: 'none', color: '#d7263d', fontWeight: 700, cursor: 'pointer', padding: 0, fontSize: 13 }}>Show all entries</button>
+        </div>
+      )}
 
       {/* Bulk delete (admin only): acts on the entries ticked on THIS page */}
       {canBulkDelete && selectedOnPage.length > 0 && (
@@ -2557,10 +2490,12 @@ function JobLogDescription() {
                     disabled={!canEdit('operations')}
                     onChange={v => handleModalChange('workOrder', v)} />
                 </div>
+                {/* Reference is an Operations field that Finance may fill in too; it still counts as Operations' own
+                    (missing lists, status), and every other Operations field stays locked for Finance. */}
                 <label><span>Reference</span>
                   <StyledSelect
                     value={refChoice}
-                    disabled={!canEdit('operations')}
+                    disabled={!canEditReference}
                     options={REFERENCE_OPTIONS}
                     extraOptions={[{ value: 'Others', label: 'Others (enter manually)' }]}
                     emptyOptionLabel="— Select —"
@@ -2577,7 +2512,7 @@ function JobLogDescription() {
                   {refChoice === 'Others' && (
                     <input type="text" value={modalState.reference} placeholder="Enter reference…"
                       style={{ marginTop: 6 }}
-                      disabled={!canEdit('operations')}
+                      disabled={!canEditReference}
                       onChange={e => handleModalChange('reference', e.target.value)} />
                   )}
                 </label>
@@ -2745,7 +2680,7 @@ function JobLogDescription() {
                     placeholder="GP-XXXX"
                     disabled={!canEdit('inventory')}
                     onChange={e => handleModalChange('gatePass', e.target.value)} /></label>
-                <label><span>Receiving Date</span>
+                <label><span>Inventory Receiving</span>
                   <StyledDatePicker value={modalState.inventoryReceivingDate}
                     disabled={!canEdit('inventory')}
                     style={modalSelectStyle}
@@ -2786,14 +2721,14 @@ function JobLogDescription() {
                     />
                   </label>
                 ))}
-                <label><span>Receiving Date</span>
+                <label><span>QHSE Receiving</span>
                   <StyledDatePicker value={modalState.qhseReceivingDate}
                     disabled={!canEdit('qhse')}
                     style={modalSelectStyle}
                     onChange={v => handleModalChange('qhseReceivingDate', v)} /></label>
               </div>
               <div style={{ margin: '14px 0 6px', display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 12.5, fontWeight: 700, color: '#595966' }}>Customer feedback <span style={{ fontWeight: 500, color: '#7a7a8c' }}>— rate each point from 5 (best) to 0, or NF (not filled) if the customer did not fill the form in (NF is left out of the percentages)</span></span>
+                <span style={{ fontSize: 12.5, fontWeight: 700, color: '#595966' }}>Customer feedback <span style={{ fontWeight: 500, color: '#7a7a8c' }}>— rate each point from 5 (best) to 0, or NF (not filled) if the customer did not fill the form in: NF on one point sets all ten to NF (and is left out of the percentages)</span></span>
                 <span style={{ fontSize: 12.5, color: '#7a7a8c' }}>Feedback %: <strong style={{ color: '#1f1f27' }}>{feedbackPercent(modalState) == null ? '— (answer all ten)' : feedbackPercent(modalState) === 'NF' ? 'NF' : `${feedbackPercent(modalState)}%`}</strong></span>
               </div>
               <div className="form-row">
@@ -2828,7 +2763,7 @@ function JobLogDescription() {
                     style={modalSelectStyle}
                     onChange={v => handleModalChange('it', v)}
                   /></label>
-                <label><span>Receiving Date</span>
+                <label><span>IT Receiving</span>
                   <StyledDatePicker value={modalState.itReceivingDate}
                     disabled={!canEdit('it')}
                     style={modalSelectStyle}
@@ -2855,7 +2790,7 @@ function JobLogDescription() {
                     />
                   </label>
                 ))}
-                <label><span>Receiving Date</span>
+                <label><span>Finance Receiving</span>
                   <StyledDatePicker value={modalState.accountsReceivingDate}
                     disabled={!canEdit('accounts')}
                     style={modalSelectStyle}

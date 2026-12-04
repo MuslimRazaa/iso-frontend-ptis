@@ -21,14 +21,37 @@ export const AUTH_KEYS = ['userType', 'userEmail', 'userEmployeeId', 'userFullNa
 
 export const DEFAULT_PERMISSIONS = { lms: false, portal: false, cvs: false, reports: false, testing: false }
 
+// A random id for THIS browser, made once and kept in its own storage (an incognito window has its own). It goes
+// with every check of the shared sign-in and comes back in the answer, so a copy of somebody else's answer — kept
+// by a cache between here and the server — is recognised and thrown away instead of signing this browser in as
+// the person who asked from another one.
+function browserId() {
+  try {
+    let id = localStorage.getItem('ptisBrowserId')
+    if (!id) {
+      id = (globalThis.crypto && globalThis.crypto.randomUUID) ? globalThis.crypto.randomUUID() : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`
+      localStorage.setItem('ptisBrowserId', id)
+    }
+    return id
+  } catch {
+    return ''
+  }
+}
+
 // { enabled, active, employee, permissions } — or null when the server could
-// not be asked (offline, old backend, 500): unknown, which is not "signed out".
+// not be asked (offline, old backend, 500, or an answer meant for another
+// browser): unknown, which is not "signed out".
 export async function fetchSsoSession() {
   try {
-    const res = await fetch(`${API_BASE_URL}/api/sso/session`, { credentials: 'include', cache: 'no-store' })
+    const id = browserId()
+    // The id and the time make every request its own address, so no cache can answer one browser with another's.
+    const res = await fetch(`${API_BASE_URL}/api/sso/session?b=${encodeURIComponent(id)}&t=${Date.now()}`, { credentials: 'include', cache: 'no-store' })
     if (!res.ok) return null
     const data = await res.json()
-    return data && typeof data.active === 'boolean' ? data : null
+    if (!data || typeof data.active !== 'boolean') return null
+    // An answer that names a different browser than ours is not ours (an older backend names none, and is trusted).
+    if (id && data.browser !== undefined && data.browser !== id) return null
+    return data
   } catch {
     return null
   }

@@ -13,6 +13,7 @@ import {
 } from '../utils/pdfCoords'
 import { FIELD_TYPES, blankField, hasOptions, ownerOptionsFor } from '../utils/fieldTypes'
 import { detectOptionMarksOnPage } from '../utils/parsePdf'
+import FieldExtraSettings from '../components/FieldExtraSettings'
 import StyledSelect from '../../components/StyledSelect'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1466,6 +1467,9 @@ function FieldPositionEditor({ pdfBase64, fields, approvalRoles, onSave, onClose
                     />
                   </>
                 )}
+                <div style={{ margin: '10px 0 4px' }}>
+                  <FieldExtraSettings compact field={selected} onPatch={patch => setLocalFields(prev => prev.map(f => (f.id === selected.id ? { ...f, ...patch } : f)))} />
+                </div>
                 <label style={S.label}>Filled by</label>
                 <StyledSelect
                   value={selected.owner}

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { BsFileEarmarkPdf, BsDownload } from 'react-icons/bs'
 import { API_ENDPOINTS } from '../../config/api'
 import StyledSelect from '../../components/StyledSelect'
@@ -25,6 +25,7 @@ const dash = (n) => (n == null || !Number.isFinite(Number(n)) ? '' : f(n))
 export default function SafetyReportViewer() {
   const { reportKey } = useParams()
   const location = useLocation()
+  const navigate = useNavigate()
   const base = location.pathname.startsWith('/user') ? '/user/job-log' : '/job-log'
   const backTo = `${base}/safety-documentation`
 
@@ -221,6 +222,47 @@ export default function SafetyReportViewer() {
           </table>
         </div>
         <p style={{ margin: '12px 2px 0', fontSize: 12, color: SUBTLE }}>A blank cell means no entry was recorded.</p>
+
+        {/* A report may list something apart from its table and its figures (data.nfList): drawn under it on its own */}
+        {!loading && data?.nfList?.rows?.length > 0 && (
+          <div style={{ marginTop: 28 }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap', marginBottom: 4 }}>
+              <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: INK }}>{data.nfList.title}</h2>
+              <span style={{ fontSize: 12.5, fontWeight: 700, color: BRAND }}>{data.nfList.count} work order{data.nfList.count === 1 ? '' : 's'}</span>
+            </div>
+            <p style={{ margin: '0 0 12px', fontSize: 13, color: MUTED }}>{data.nfList.subtitle} Click a row to open that entry in the Job Log.</p>
+            <div style={{ overflow: 'auto', maxHeight: 360, border: `1px solid ${BORDER}`, borderRadius: 14 }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                <thead>
+                  <tr style={{ background: '#f4f4f7', position: 'sticky', top: 0 }}>
+                    {data.nfList.columns.map(c => (
+                      <th key={c.key} style={{ padding: '10px 12px', textAlign: c.align || 'left', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: MUTED }}>{c.label}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.nfList.rows.map(r => (
+                    <tr
+                      key={r.id}
+                      className="jlr-nf-row"
+                      tabIndex={0}
+                      role="link"
+                      title="Open this entry in the Job Log"
+                      onClick={() => navigate(`${base}/entries?entry=${r.entryId}`)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') navigate(`${base}/entries?entry=${r.entryId}`) }}
+                      style={{ borderTop: `1px solid ${BORDER}`, cursor: 'pointer' }}
+                    >
+                      {data.nfList.columns.map(c => (
+                        <td key={c.key} style={{ padding: '9px 12px', textAlign: c.align || 'left', fontWeight: c.bold ? 700 : 400, color: c.key === 'no' ? BRAND : INK, whiteSpace: c.type === 'date' ? 'nowrap' : undefined }}>{cell(c, r)}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <style>{`.jlr-nf-row:hover, .jlr-nf-row:focus-visible { background: #fdf2f3; outline: none; } .jlr-nf-row:hover td:nth-child(3), .jlr-nf-row:focus-visible td:nth-child(3) { color: ${BRAND}; text-decoration: underline; }`}</style>
+          </div>
+        )}
       </div>
     </div>
   )
