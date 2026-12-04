@@ -85,6 +85,8 @@ const fromDB = row => ({
   invoiceSubmissionDate: row.invoice_submission_date ? row.invoice_submission_date.slice(0, 10) : '',
   // QHSE's ten service ratings (0–5), kept as text so a real 0 stays an answer.
   ...Object.fromEntries(RATING_COLS.map(col => [col, row[col] === null || row[col] === undefined ? '' : String(row[col])])),
+  // Where the work order is (worked out by the server, so the badge, the cards and the filter always agree).
+  wol: row.wol || '',
   qhseReceivingDate: row.qhse_receiving_date ? row.qhse_receiving_date.slice(0, 10) : '',
   inventoryReceivingDate: row.inventory_receiving_date ? row.inventory_receiving_date.slice(0, 10) : '',
   accountsReceivingDate: row.accounts_receiving_date ? row.accounts_receiving_date.slice(0, 10) : '',
@@ -340,22 +342,13 @@ const autoStatusOf = (e) => {
   return keysFor(e).some(k => /^[–—]*$/.test(String(e[k] ?? '').trim())) ? 'Incomplete' : 'Completed'
 }
 
-// Paperwork: where a finished job's papers are. A work order is often closed in the field and its papers
-// reach the office later. Once the job's end date has passed (the end date itself is still a working day),
-// the entry reads "In Field" until any department other than Operations has filled in any of its fields,
-// and "At Office" from then on. A department's remarks do not count (a note such as "papers not received"
-// is not the papers arriving). Blank while the job is still running or has no end date.
-const OFFICE_KEYS = ['tra', 'equipCL', 'vLog', 'tbt', 'rept', 'invoiceSubmissionDate', 'exp', 'accounts', 'it', 'stockRequisition', 'goodsIssueNote', 'consumption', 'gatePass',
-  'qhseReceivingDate', 'inventoryReceivingDate', 'accountsReceivingDate', 'itReceivingDate']
-const paperworkOf = (e) => {
-  // Entries made before 1 July 2026 (the older rules) have no WOL.
-  if (isLegacy(e)) return ''
-  const end = String((e && e.endDate) || '').slice(0, 10)
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(end) || end >= todayYmd()) return ''
-  // Accounts entering the Invoice Submission means the papers went to the client.
-  if (!/^[–—]*$/.test(String((e && e.invoiceSubmissionDate) ?? '').trim())) return 'Submitted to Client'
-  return OFFICE_KEYS.some(k => !/^[–—]*$/.test(String(e[k] ?? '').trim())) ? 'At Office' : 'In Field'
-}
+// Paperwork (WOL): where a finished job's papers are — In Field, At Office or Submitted to Client, and blank while
+// the job is still running, has no end date, or was made before 1 July 2026. The server works it out (see
+// wolSql in utils/jlrSql.js) and sends it with every row, so the badge, the stat cards and the filter always
+// say the same thing. From 4 Dec 2026 an entry that is added or saved goes At Office once its Operations
+// Submission is entered and Submitted to Client once its Invoice Submission is; an entry nobody has saved
+// since keeps the rules it had, which ignore both dates.
+const paperworkOf = (e) => (e && e.wol) || ''
 const PAPERWORK_TONES = {
   'In Field': { bg: '#fff7e6', color: '#b54708', border: '#ffe0b2' },
   'At Office': { bg: '#e3f4f7', color: '#0e7490', border: '#b3dde6' },
@@ -2176,7 +2169,7 @@ function JobLogDescription() {
                   <th>Accounts</th>
                   <th title="Finance: date the work order papers were received">Finance Receiving</th>
                   <th title="Finance: invoice submission date">Invoice Submission</th>
-                  <th title="Where the work order is once the job has ended: In Field until a department other than Operations fills in any of its fields, then At Office, and Submitted to Client once Accounts has entered the Invoice Submission date. Entries made before 1 July 2026 have none">WOL</th>
+                  <th title="Where the work order is once the job has ended: In Field until a department other than Operations fills in any of its fields, then At Office. For an entry added or saved from 4 Dec 2026, entering the Operations Submission also makes it At Office, and entering the Invoice Submission makes it Submitted to Client. Entries made before 1 July 2026 have none">WOL</th>
                   <th>Status</th>
                   <th>Completion Date</th>
                   <th>Remarks</th>
