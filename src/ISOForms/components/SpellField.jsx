@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { checkSpelling } from '../utils/spellCheck'
 
 // A text box (or textarea) that offers corrections. Misspelled words are found a moment after
@@ -11,6 +11,10 @@ const PAUSE_MS = 700
 function SpellField({ as: Tag = 'input', value, onChange, ...rest }) {
   const [issues, setIssues] = useState([])
   const [open, setOpen] = useState(false)
+  const wrapRef = useRef(null)
+  const popRef = useRef(null)
+  // Which side of the box the suggestions open on, and how tall they may be.
+  const [place, setPlace] = useState({ up: false, maxHeight: 260 })
   const timer = useRef(null)
   const latest = useRef('')
   const ignored = useRef(new Set())
@@ -56,8 +60,26 @@ function SpellField({ as: Tag = 'input', value, onChange, ...rest }) {
   // One row per distinct word, however often it appears.
   const distinct = issues.filter((i, n) => issues.findIndex(j => j.word === i.word) === n)
 
+  // The suggestions open below the box when they fit, else above it (the box's top edge held), and when neither
+  // side has room they are cut to the room there is and scroll — as every dropdown on the site does.
+  useLayoutEffect(() => {
+    if (!open || !wrapRef.current) return
+    const place = () => {
+      const r = wrapRef.current.getBoundingClientRect()
+      const below = window.innerHeight - r.bottom - 4 - 12
+      const above = r.top - 4 - 12
+      const natural = Math.min(260, popRef.current ? popRef.current.scrollHeight : 260)
+      const up = below < natural && above > below
+      setPlace({ up, maxHeight: Math.max(120, Math.min(260, up ? above : below)) })
+    }
+    place()
+    window.addEventListener('scroll', place, true)
+    window.addEventListener('resize', place)
+    return () => { window.removeEventListener('scroll', place, true); window.removeEventListener('resize', place) }
+  }, [open, distinct.length])
+
   return (
-    <div style={{ position: 'relative' }}>
+    <div ref={wrapRef} style={{ position: 'relative' }}>
       <Tag
         {...rest}
         value={value ?? ''}
@@ -79,8 +101,9 @@ function SpellField({ as: Tag = 'input', value, onChange, ...rest }) {
           </button>
           {open && (
             <div
+              ref={popRef}
               onMouseDown={(e) => e.preventDefault()}
-              style={{ position: 'absolute', left: 0, top: '100%', marginTop: 4, zIndex: 30, minWidth: 220, maxWidth: 320, background: '#fff', border: '1px solid #d9d9e0', borderRadius: 10, boxShadow: '0 8px 24px rgba(20,20,28,0.14)', padding: 8, fontSize: 13 }}
+              style={{ position: 'absolute', left: 0, ...(place.up ? { bottom: '100%', marginBottom: 4 } : { top: '100%', marginTop: 4 }), maxHeight: place.maxHeight, overflowY: 'auto', zIndex: 30, minWidth: 220, maxWidth: 320, background: '#fff', border: '1px solid #d9d9e0', borderRadius: 10, boxShadow: '0 8px 24px rgba(20,20,28,0.14)', padding: 8, fontSize: 13 }}
             >
               {distinct.map(issue => (
                 <div key={issue.word} style={{ padding: '6px 4px', borderBottom: '1px solid #f0f0f4' }}>

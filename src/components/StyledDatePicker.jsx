@@ -72,11 +72,16 @@ function StyledDatePicker({ value, onChange, min, max, placeholder = 'Select dat
     // a modal) would otherwise open the calendar straight off the bottom edge
     // with no way to scroll to the rest of it — flip it above the trigger
     // instead once there isn't roughly enough room below for the full grid.
-    const estimatedPanelHeight = panelRef.current?.offsetHeight || 330
-    const spaceBelow = window.innerHeight - r.bottom
-    const openUpward = spaceBelow < estimatedPanelHeight + 8 && r.top > estimatedPanelHeight
-    const top = openUpward ? Math.max(margin, r.top - estimatedPanelHeight - 4) : r.bottom + 4
-    return { top, left: Math.max(margin, left), width: panelWidth }
+    // Opening upward holds the panel's BOTTOM edge at the field (so it never leaves a gap, whatever its height)
+    // and, when there is not room on either side, it is cut to the room there is — shortened from its far end
+    // (the top when it opens upward) and scrolling inside.
+    const natural = panelRef.current?.scrollHeight || 330
+    const below = window.innerHeight - r.bottom - 4 - 12
+    const above = r.top - 4 - 12
+    if (below < natural && above > below) {
+      return { bottom: window.innerHeight - r.top + 4, left: Math.max(margin, left), width: panelWidth, maxHeight: Math.max(60, above) }
+    }
+    return { top: r.bottom + 4, left: Math.max(margin, left), width: panelWidth, maxHeight: Math.max(60, below) }
   }, [])
 
   const updateRect = useCallback(() => {
@@ -115,7 +120,9 @@ function StyledDatePicker({ value, onChange, min, max, placeholder = 'Select dat
       const r = computeRect()
       if (!r) return
       if (panelRef.current) {
-        panelRef.current.style.top = `${r.top}px`
+        panelRef.current.style.top = r.top != null ? `${r.top}px` : 'auto'
+        panelRef.current.style.bottom = r.bottom != null ? `${r.bottom}px` : 'auto'
+        panelRef.current.style.maxHeight = `${r.maxHeight}px`
         panelRef.current.style.left = `${r.left}px`
         panelRef.current.style.minWidth = `${r.width}px`
       }
@@ -195,9 +202,9 @@ function StyledDatePicker({ value, onChange, min, max, placeholder = 'Select dat
         <div
           ref={panelRef}
           style={{
-            position: 'fixed', top: rect.top, left: rect.left, minWidth: rect.width, zIndex: 10500,
+            position: 'fixed', top: rect.top, bottom: rect.bottom, left: rect.left, minWidth: rect.width, zIndex: 10500,
             background: '#fff', border: '1px solid #e0e0e6', borderRadius: 12,
-            boxShadow: '0 12px 32px rgba(0,0,0,0.14)', padding: 12,
+            boxShadow: '0 12px 32px rgba(0,0,0,0.14)', padding: 12, maxHeight: rect.maxHeight, overflowY: 'auto', boxSizing: 'border-box',
             ...panelStyle,
           }}
         >

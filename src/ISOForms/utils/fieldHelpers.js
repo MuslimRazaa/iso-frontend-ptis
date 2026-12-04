@@ -37,6 +37,8 @@ export const isFieldEmpty = (field, value) => {
   if (field.type === 'checkbox') return false
   // The score is worked out from the ticked rows, never typed.
   if (field.type === 'score') return false
+  // The running number is given by the server when the form is saved.
+  if (field.type === 'autonumber') return false
   // A signature is stamped on submit / on decision, not typed, so it is never
   // the thing standing between someone and sending the form.
   if (field.type === 'signature') return false
@@ -132,7 +134,7 @@ export const serialValues = (fields, values, page = 1) => {
   const serials = fields.filter(f => f.type === 'serial')
   if (!serials.length) return {}
   const midY = (c) => Number(c.y) + (Number(c.height) || 0) / 2
-  const entered = (x) => !['serial', 'datetime', 'signature', 'designation'].includes(x.type) && hasContent(values[x.id])
+  const entered = (x) => !['serial', 'autonumber', 'datetime', 'signature', 'designation'].includes(x.type) && hasContent(values[x.id])
   const out = {}
   // Each table counts on its own: the S.No boxes of one column, from the top down, make a table, and a new
   // table starts where the numbering starts over (a second "Row 1") or the boxes are far apart. A form given

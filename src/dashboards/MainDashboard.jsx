@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import "../assets/style.css";
 import ptisLogo from "/ptisLogo.png";
@@ -235,6 +235,25 @@ function MainDashboard() {
   const [showSystemMap, setShowSystemMap] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [closeNotifSignal, setCloseNotifSignal] = useState(0);
+  const [closeSearchSignal, setCloseSearchSignal] = useState(0);
+  const userMenuRef = useRef(null);
+
+  // The header's four pop-ups — the search results, the notifications, the System Map and the Logout menu — are
+  // one at a time: opening any of them closes whichever of the others is open.
+  const closeSearch = () => setCloseSearchSignal((n) => n + 1);
+  const closeNotifications = () => setCloseNotifSignal((n) => n + 1);
+  const closeOthers = (keep) => {
+    if (keep !== 'search') closeSearch();
+    if (keep !== 'notifications') closeNotifications();
+    if (keep !== 'menu') setShowUserMenu(false);
+  };
+  // The Logout menu also closes on a click anywhere outside it.
+  useEffect(() => {
+    if (!showUserMenu) return undefined;
+    const onDown = (e) => { if (userMenuRef.current && !userMenuRef.current.contains(e.target)) setShowUserMenu(false); };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [showUserMenu]);
   const [courses, setCourses] = useState([]);
   const [quickStats, setQuickStats] = useState(defaultQuickStats);
   const [loadingCourses, setLoadingCourses] = useState(true);
@@ -506,7 +525,10 @@ function MainDashboard() {
     return [...templateResults, ...formResults, ...courseResults, ...jobLogResults];
   };
 
-  const handleSystemMapToggle = () => setShowSystemMap((prev) => !prev);
+  const handleSystemMapToggle = () => {
+    closeOthers('map');
+    setShowSystemMap((prev) => !prev);
+  };
   const handleModuleClick = (moduleId) => {
     const selected = dashboardTiles.find((tile) => tile.id === moduleId);
     if (!selected?.link) {
@@ -523,7 +545,10 @@ function MainDashboard() {
     }
     navigate(selected.link);
   };
-  const toggleUserMenu = () => setShowUserMenu((prev) => !prev);
+  const toggleUserMenu = () => {
+    closeOthers('menu');
+    setShowUserMenu((prev) => !prev);
+  };
   const handleLogout = () => {
     setShowUserMenu(false);
     // Clear identity, not the dashboard's own layout prefs (tile order/hidden
@@ -558,16 +583,17 @@ function MainDashboard() {
             onSearch={handleAdminSearch}
             placeholder="Search forms, courses, job log…"
             dropdownAlign="right"
-            onFocus={() => setCloseNotifSignal(s => s + 1)}
+            onFocus={() => closeOthers('search')}
+            closeSignal={closeSearchSignal}
           />
           <span className="divider-dot" />
-          <NotificationBell email={ADMIN_NOTIFICATION_EMAIL} closeSignal={closeNotifSignal} />
+          <NotificationBell email={ADMIN_NOTIFICATION_EMAIL} onOpen={() => closeOthers('notifications')} closeSignal={closeNotifSignal} />
           <span className="divider-dot" />
           <button className="ghost-btn" onClick={handleSystemMapToggle}>
             System Map
           </button>
           <span className="divider-dot" />
-          <div className="user-menu-wrapper">
+          <div className="user-menu-wrapper" ref={userMenuRef}>
             <button className="user-chip" onClick={toggleUserMenu}>
               <span className="chip-label">Admin</span>
               <strong>Operations</strong>

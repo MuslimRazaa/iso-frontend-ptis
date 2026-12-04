@@ -14,16 +14,34 @@ import { createPortal } from 'react-dom'
 // table's own scroll container the moment it tried to open below the row —
 // a portal escapes that ancestor entirely, so the panel always draws on top
 // instead of being cut off.
+// The tallest the open list gets, one row's height (an estimate, until the list is on screen), and the room kept
+// clear of the window's edge.
+const PANEL_MAX = 240
+const ROW_HEIGHT = 38
+const EDGE = 12
+
 function StyledSelect({ value, onChange, options, extraOptions, emptyOptionLabel, emptyOptionValue = '', placeholder = 'Select…', disabled, style, panelStyle }) {
   const [open, setOpen] = useState(false)
   const [rect, setRect] = useState(null)
   const wrapperRef = useRef(null)
   const panelRef = useRef(null)
 
+  const rowsRef = useRef(0)   // how many rows the list has (set below, read when it opens)
+
+  // Where the list goes. Below the field when it fits there. When it does not and there is more room above, it
+  // opens upward, its bottom edge held at the field so it grows up from it; and if even that is not enough it is
+  // cut to the room there is, shortened from its far end (the top when opened upward) and scrolling inside.
   const updateRect = useCallback(() => {
     if (!wrapperRef.current) return
     const r = wrapperRef.current.getBoundingClientRect()
-    setRect({ top: r.bottom + 4, left: r.left, width: r.width })
+    const below = window.innerHeight - r.bottom - 4 - EDGE
+    const above = r.top - 4 - EDGE
+    const natural = Math.min(PANEL_MAX, panelRef.current ? panelRef.current.scrollHeight : rowsRef.current * ROW_HEIGHT)
+    if (below < natural && above > below) {
+      setRect({ bottom: window.innerHeight - r.top + 4, left: r.left, width: r.width, maxHeight: Math.min(PANEL_MAX, Math.max(above, 60)) })
+    } else {
+      setRect({ top: r.bottom + 4, left: r.left, width: r.width, maxHeight: Math.min(PANEL_MAX, Math.max(below, 80)) })
+    }
   }, [])
 
   useLayoutEffect(() => {
@@ -51,6 +69,7 @@ function StyledSelect({ value, onChange, options, extraOptions, emptyOptionLabel
   }, [open, updateRect])
 
   const list = options.map(String)
+  rowsRef.current = list.length + (extraOptions ? extraOptions.length : 0) + (emptyOptionLabel ? 1 : 0)
   const isEmptySelected = String(value ?? '') === String(emptyOptionValue ?? '')
 
   const selectedLabel = (() => {
@@ -88,9 +107,9 @@ function StyledSelect({ value, onChange, options, extraOptions, emptyOptionLabel
         <div
           ref={panelRef}
           style={{
-            position: 'fixed', top: rect.top, left: rect.left, width: rect.width, zIndex: 10500,
+            position: 'fixed', top: rect.top, bottom: rect.bottom, left: rect.left, width: rect.width, zIndex: 10500,
             background: '#fff', border: '1px solid #e0e0e6', borderRadius: 12,
-            boxShadow: '0 12px 32px rgba(0,0,0,0.14)', maxHeight: 240, overflowY: 'auto',
+            boxShadow: '0 12px 32px rgba(0,0,0,0.14)', maxHeight: rect.maxHeight, overflowY: 'auto',
             ...panelStyle,
           }}
         >

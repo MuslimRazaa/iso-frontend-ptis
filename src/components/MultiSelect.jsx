@@ -38,8 +38,12 @@ function MultiSelect({ value, onChange, options, placeholder = 'Select…', sear
     const r = wrapperRef.current.getBoundingClientRect()
     const margin = 12
     const maxPanelHeight = 260
-    const spaceBelow = window.innerHeight - r.bottom
-    const openUpward = spaceBelow < maxPanelHeight + 8 && r.top > maxPanelHeight
+    // Below the field when the list fits there; otherwise upward when there is more room above; and when it
+    // fits on neither side it is cut to the room there is (never taller than that, never below 60px).
+    const below = window.innerHeight - r.bottom - 4 - margin
+    const above = r.top - 4 - margin
+    const natural = Math.min(maxPanelHeight, panelRef.current ? panelRef.current.scrollHeight : maxPanelHeight)
+    const openUpward = below < natural && above > below
     const left = Math.min(Math.max(margin, r.left), window.innerWidth - margin - r.width)
     // Opening upward anchors the panel's BOTTOM to the trigger's top instead
     // of giving it a fixed `top` sized for the full maxHeight — a `top`
@@ -53,11 +57,11 @@ function MultiSelect({ value, onChange, options, placeholder = 'Select…', sear
         openUpward,
         bottom: window.innerHeight - r.top + 4,
         left, width: r.width,
-        maxHeight: Math.min(maxPanelHeight, r.top - margin - 4),
+        maxHeight: Math.max(60, Math.min(maxPanelHeight, above)),
       }
     }
     const top = r.bottom + 4
-    return { openUpward, top, left, width: r.width, maxHeight: Math.min(maxPanelHeight, window.innerHeight - top - margin) }
+    return { openUpward, top, left, width: r.width, maxHeight: Math.max(60, Math.min(maxPanelHeight, below)) }
   }, [])
 
   useLayoutEffect(() => {

@@ -27,6 +27,9 @@ export const FIELD_TYPES = [
   // The S.No of a register row: nobody types it. It shows the row's number as soon as anything is
   // filled in on that row, and stays blank while the row is empty.
   { value: 'serial',         label: 'S.No (numbers the row automatically)' },
+  // A form's own running number (a Change Request #): given by the server when the form is first saved, the
+  // next one each time, never given twice (a deleted form's number is not reused). Nobody types it.
+  { value: 'autonumber',     label: 'Running Number (given when the form is saved, never reused)' },
   // A rating form's "percentage": adds up the ticked rows (Excellent 5, Good 4, Satisfactory 3,
   // Unsatisfactory 0) as they are ticked, out of 5 for every rating row. Nobody types it.
   { value: 'score',          label: 'Score % (adds up the ticked rating rows automatically)' },

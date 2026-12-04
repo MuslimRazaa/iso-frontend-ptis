@@ -36,9 +36,9 @@ function SearchableSelect({ value, onChange, options, extraOptions, placeholder 
     const below = window.innerHeight - r.bottom - 12
     const above = r.top - 12
     if (below < PANEL_MIN && above > below) {
-      setRect({ bottom: window.innerHeight - r.top + 4, left: r.left, width: r.width, maxHeight: Math.min(PANEL_MAX, above) })
+      setRect({ bottom: window.innerHeight - r.top + 4, left: r.left, width: r.width, maxHeight: Math.min(PANEL_MAX, Math.max(above, 60)) })
     } else {
-      setRect({ top: r.bottom + 4, left: r.left, width: r.width, maxHeight: Math.min(PANEL_MAX, Math.max(below, 120)) })
+      setRect({ top: r.bottom + 4, left: r.left, width: r.width, maxHeight: Math.min(PANEL_MAX, Math.max(below, 60)) })
     }
   }, [])
 

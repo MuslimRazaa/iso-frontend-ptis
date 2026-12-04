@@ -1,6 +1,6 @@
 import React, { useEffect, useState, Suspense, lazy } from 'react'
 import { Link, useNavigate, useParams, useLocation } from 'react-router-dom'
-import { API_ENDPOINTS } from '../../config/api'
+import { API_ENDPOINTS, API_BASE_URL } from '../../config/api'
 import { showToast } from '../../components/Toast'
 import { getActorId, getActorName } from '../../utils/actorIdentity'
 import { getOfflineTemplate, addOfflineTemplate, updateOfflineTemplate } from '../utils/offlineStore'
@@ -16,6 +16,7 @@ import SearchableSelect from '../../components/SearchableSelect'
 import MultiSelect from '../../components/MultiSelect'
 import EmployeeMultiPicker from '../components/EmployeeMultiPicker'
 import RoleLimits from '../components/RoleLimits'
+import FieldExtraSettings from '../components/FieldExtraSettings'
 
 // The template PDF is sent as a real file part, not as base64 inside the JSON
 // body: shared hosting (mod_security) caps non-file request data at 128 KB and
@@ -55,6 +56,15 @@ async function describeSaveFailure(res, bodyBytes) {
 function TemplateBuilder() {
   const navigate = useNavigate()
   const { id } = useParams()
+  // The number each running-number field gives next (edit only), shown under its "Next number".
+  const [counterNext, setCounterNext] = useState({})
+  useEffect(() => {
+    if (!id) return
+    fetch(`${API_BASE_URL}/api/iso-forms/templates/${id}/counters`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(j => { if (j && j.next) setCounterNext(j.next) })
+      .catch(() => {})
+  }, [id])
   const location = useLocation()
   const isUserSide = location.pathname.startsWith('/user')
   const base = isUserSide ? '/user/iso-forms' : '/iso-forms'
@@ -596,6 +606,8 @@ function TemplateBuilder() {
                 style={{ padding: '10px 14px', border: '2px solid #e0e0e6', borderRadius: 10, fontSize: 14, cursor: 'pointer', width: '100%', maxWidth: '100%', boxSizing: 'border-box' }}
               />
             </div>
+
+            <FieldExtraSettings field={field} onPatch={patch => updateField(field.id, patch)} nextGiven={counterNext[field.id]} />
 
             {hasOptions(field.type) && (
               <input

@@ -380,7 +380,7 @@ function FormFiller() {
       const own = (template?.fields || []).filter(f => (f.owner || 'requester') === 'requester')
       const hasRows = own.some(f => rowOfField(own, f))
       for (const f of hasRows ? own : []) {
-        if (['signature', 'serial', 'score'].includes(f.type) || rowOfField(own, f)) continue
+        if (['signature', 'serial', 'score', 'autonumber'].includes(f.type) || rowOfField(own, f)) continue
         if (hasContent(prev[f.id]) && next[pageKey(f.id, n)] === undefined) next[pageKey(f.id, n)] = prev[f.id]
       }
       return next
@@ -486,7 +486,7 @@ function FormFiller() {
     const rowFields = template.fields.filter(f => (f.owner || 'requester') === 'requester')
     const hasRows = rowFields.some(f => rowOfField(rowFields, f))
     const finalValues = compactPages(signedValues, template.fields, (f, v) =>
-      !isFieldEmpty(f, v) && f.type !== 'serial' && f.type !== 'score' && (!hasRows || Boolean(rowOfField(rowFields, f))))
+      !isFieldEmpty(f, v) && f.type !== 'serial' && f.type !== 'score' && f.type !== 'autonumber' && (!hasRows || Boolean(rowOfField(rowFields, f))))
 
     // ── Revising an existing form ───────────────────────────────────────────
     // No offline fallback here: the form already exists on the server, so a

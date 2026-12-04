@@ -5,14 +5,19 @@ import { hasContent, selfStampedBlanks, formatDateTimeValue, formatTimeValue } f
 import { base64ToBytes } from '../utils/base64'
 import { formatDate } from '../../utils/dateFormat'
 import { pageCountOf, valuesForPage } from '../utils/formPages'
+import { contentBottoms } from '../utils/pageContentBounds'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Overlay renderer.
 //
 // The contract for this module is: Original PDF + field values = completed PDF.
 // It loads the uploaded template's own bytes and only ADDS drawing operations
-// to the existing pages. It never rebuilds a layout, never rasterises a page,
-// never adds or removes pages, and never touches page size. Everything the
+// to the existing pages. It never rasterises a page and never touches page size.
+// The one exception to "never rebuilds a layout" is a Long Text field set to grow
+// (see "Boxes that grow" below): its page is redrawn from slices of the original,
+// still vector and byte-for-byte the original artwork, with the box made taller
+// and what lies under it moved down; text that cannot fit even so carries on to
+// an extra page. Everything the
 // original PDF contains — tables, borders, logos, fonts, colours, headers,
 // footers — survives byte-for-byte because it is simply never rewritten.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -244,6 +249,187 @@ const drawFieldValue = (page, coords, text, font) => {
   }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Boxes that grow.
+//
+// A Long Text field set to "grow" (field.grow) keeps its normal text size however long its text is. When the
+// text needs more room than the box has, the box is made taller on the PDF and everything below it on the page
+// moves down by as much, into the free space at the page's foot. The page is rebuilt from slices of the
+// original: the part above the box's bottom edge where it was, the box stretched (a 1pt band just above its
+// bottom edge — which holds only the table's upright lines — drawn as tall as the extra room), and the rest of
+// the page below, lowered. When even the free space is not enough, the box shows what fits and ends with
+// "(continued on the next page)", and the rest of the text goes on an extra page after this one, under the
+// form's own header.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Kept clear at the foot of every page: the controlled-document notice is printed there.
+const GROW_FOOT = 30
+const CONTINUED = '(continued on the next page)'
+
+/** What each growing field needs, and how much it gets. Null when nothing on the form has to grow. */
+async function planGrowth(base64, fields, allValues, font) {
+  const wanting = []
+  for (const f of fields || []) {
+    if (!f.grow || f.type !== 'textarea' || f.acroName) continue
+    const c = normalizePdfCoords(f.pdfCoords)
+    if (!c || c.legacyAnchor) continue
+    const text = sanitize(displayValue(f, allValues[f.id]))
+    if (!text) continue
+    const size = c.fontSize || DEFAULT_FONT_SIZE
+    const lineH = size * LINE
+    const lines = wrapLines(text, font, size, Math.max(4, c.width - PAD_X * 2))
+    const need = lines.length * lineH + 3
+    if (need <= c.height + 0.01) continue
+    // The page is cut a little above the box's bottom edge, so every line of the table's border under it (a thin
+    // one often sits just over the thick one) goes down with the rest; the band just above the cut holds only the
+    // table's upright lines and is what gets stretched.
+    const cut = c.y + Math.min(2, c.height * 0.25)
+    wanting.push({ f, c, cut, size, lineH, lines, extra: need - c.height, give: 0, shown: lines })
+  }
+  if (!wanting.length) return null
+
+  const pageIndexes = [...new Set(wanting.map(g => g.c.page))]
+  let bottoms = {}
+  try { bottoms = await contentBottoms(base64, pageIndexes) } catch { bottoms = {} }
+
+  const plan = { pages: {}, overflow: [] }
+  for (const page of pageIndexes) {
+    // Top to bottom: the first box on the page gets the free space first.
+    const items = wanting.filter(g => g.c.page === page).sort((a, b) => b.c.y - a.c.y)
+    // Without a reading of the page, its lowest field (less a little for the table's edge) stands for its foot.
+    const placed = (fields || []).map(f => normalizePdfCoords(f.pdfCoords)).filter(c => c && c.page === page)
+    const lowest = Number.isFinite(bottoms[page]) ? bottoms[page] : Math.min(...placed.map(c => c.y)) - 8
+    const room = Math.max(0, lowest - GROW_FOOT)
+    // Enough room for all: each box gets what it needs. Not enough: the room is shared in proportion to what
+    // each needs, so a second box on the page still shows the start of its text rather than nothing.
+    const wanted = items.reduce((sum, g) => sum + g.extra, 0)
+    const share = wanted <= room ? 1 : room / wanted
+    for (const g of items) {
+      g.give = g.extra * share
+      const fits = Math.max(1, Math.floor((g.c.height + g.give - 3) / g.lineH + 1e-6))
+      if (fits < g.lines.length) {
+        const keep = Math.max(0, fits - 1)
+        g.shown = [...g.lines.slice(0, keep), CONTINUED]
+        plan.overflow.push({ page, label: g.f.label, lines: g.lines.slice(keep), size: g.size, lineH: g.lineH, width: g.c.width })
+      }
+    }
+    // The page's own header ends a little above its topmost field.
+    plan.pages[page] = { items, headerBottom: Math.max(...placed.map(c => c.y + c.height)) + 12 }
+  }
+  return plan
+}
+
+/** Redraws a page with its growing boxes made taller and what lies below them lowered. */
+async function reflowPage(doc, pageIndex, items) {
+  const cuts = items.filter(g => g.give > 0.01).sort((a, b) => b.cut - a.cut)
+  if (!cuts.length) return
+  const src = doc.getPage(pageIndex)
+  const mb = src.getMediaBox()
+  const fresh = doc.insertPage(pageIndex, [mb.width, mb.height])
+  fresh.setMediaBox(mb.x, mb.y, mb.width, mb.height)
+  const piece = async (bottom, top, atY, height) => {
+    if (top - bottom <= 0.01) return
+    const part = await doc.embedPage(src, { left: mb.x, bottom, right: mb.x + mb.width, top })
+    fresh.drawPage(part, { x: mb.x, y: atY, width: mb.width, height: height ?? (top - bottom) })
+  }
+  let prev = mb.y + mb.height
+  let shift = 0
+  for (const g of cuts) {
+    const cut = g.cut
+    await piece(cut, prev, cut - shift)                          // as it was, lowered by the boxes above
+    await piece(cut, cut + 1, cut - shift - g.give, g.give)      // the box, stretched
+    shift += g.give
+    prev = cut
+  }
+  await piece(mb.y, prev, mb.y - shift)                          // the rest of the page, lowered
+  doc.removePage(pageIndex + 1)
+}
+
+/** The fields as they sit on the rebuilt pages: moved down, the growing ones taller with the lines they show. */
+function fieldsAfterGrowth(fields, plan) {
+  return (fields || []).map(f => {
+    const c = normalizePdfCoords(f.pdfCoords)
+    const pageInfo = c && plan.pages[c.page]
+    if (!pageInfo) return f
+    const cuts = pageInfo.items.filter(g => g.give > 0.01)
+    const own = pageInfo.items.find(g => g.f.id === f.id)
+    // A box wholly below a cut moves down by that cut's room.
+    const lowerBy = (y, h) => cuts.reduce((sum, g) => (y + h <= g.cut + 0.5 ? sum + g.give : sum), 0)
+    const pc = { ...f.pdfCoords }
+    if (own) {
+      const above = cuts.filter(g => g !== own && g.cut > own.cut).reduce((sum, g) => sum + g.give, 0)
+      pc.y = c.y - above - own.give
+      pc.height = c.height + own.give
+    } else {
+      pc.y = c.y - lowerBy(c.y, c.legacyAnchor ? 0 : c.height)
+      if (pc.pdfY !== undefined && pc.y !== undefined) pc.pdfY = pc.y
+    }
+    if (Array.isArray(pc.optionMarks)) {
+      pc.optionMarks = pc.optionMarks.map(m => {
+        const b = optionMarkBox(m)
+        if (!b) return m
+        const dy = lowerBy(b.y, b.height)
+        if (!dy) return m
+        return m.box ? { ...m, box: { ...m.box, y: m.box.y - dy } } : { ...m, y: Number(m.y) - dy }
+      })
+    }
+    return own ? { ...f, pdfCoords: pc, __growLines: own.shown, __growSize: own.size } : { ...f, pdfCoords: pc }
+  })
+}
+
+/** A growing box's lines, from its top down, at its own size. */
+const drawGrowLines = (page, coords, lines, size, font) => {
+  const lineHeight = size * LINE
+  let baseline = coords.y + coords.height - size
+  for (const line of lines) {
+    if (line) {
+      const textWidth = font.widthOfTextAtSize(line, size)
+      page.drawText(line, { x: alignedX(coords.x, coords.width, textWidth, coords.align), y: baseline, size, font, color: TEXT_COLOR })
+    }
+    baseline -= lineHeight
+  }
+}
+
+/** The text that did not fit, on extra pages after its own, under the form's header. */
+async function addContinuationPages(doc, plan, font, boldFont) {
+  const byPage = new Map()
+  for (const o of plan.overflow) {
+    if (!byPage.has(o.page)) byPage.set(o.page, [])
+    byPage.get(o.page).push(o)
+  }
+  let added = 0
+  for (const page of [...byPage.keys()].sort((a, b) => a - b)) {
+    const at = page + added
+    const src = doc.getPage(at)
+    const mb = src.getMediaBox()
+    const headerBottom = Math.min(mb.y + mb.height, plan.pages[page].headerBottom)
+    const header = await doc.embedPage(src, { left: mb.x, bottom: headerBottom, right: mb.x + mb.width, top: mb.y + mb.height })
+    let insertAt = at + 1
+    let cur = null
+    let y = 0
+    const newPage = () => {
+      cur = doc.insertPage(insertAt++, [mb.width, mb.height])
+      cur.setMediaBox(mb.x, mb.y, mb.width, mb.height)
+      cur.drawPage(header, { x: mb.x, y: headerBottom, width: mb.width, height: mb.y + mb.height - headerBottom })
+      added++
+      y = headerBottom - 26
+    }
+    newPage()
+    for (const o of byPage.get(page)) {
+      const left = mb.x + 40
+      if (y < GROW_FOOT + 40) newPage()
+      cur.drawText(sanitize(`${o.label} (continued)`), { x: left, y, size: 10, font: boldFont, color: TEXT_COLOR })
+      y -= 16
+      for (const line of o.lines) {
+        if (y < GROW_FOOT + o.lineH) { newPage(); cur.drawText(sanitize(`${o.label} (continued)`), { x: left, y, size: 10, font: boldFont, color: TEXT_COLOR }); y -= 16 }
+        if (line) cur.drawText(line, { x: left + PAD_X, y, size: o.size, font, color: TEXT_COLOR })
+        y -= o.lineH
+      }
+      y -= 14
+    }
+  }
+}
+
 // Every completed form carries this: the record is the electronic one, and a
 // printout of it is not waiting on anybody's pen.
 const CONTROLLED_DOCUMENT_NOTICE =
@@ -323,7 +509,7 @@ async function fillOnePage(base64, fields, formValues, approverValues, employees
   const font = await doc.embedFont(StandardFonts.Helvetica)
   const acroFont = font
   const italicFont = await doc.embedFont(StandardFonts.HelveticaOblique)
-  const pages = doc.getPages()
+  let pages = doc.getPages()
 
   const resolveEmployeeName = (id) => {
     const emp = employees.find(e => String(e.id) === String(id))
@@ -333,6 +519,14 @@ async function fillOnePage(base64, fields, formValues, approverValues, employees
   const allValues = { ...formValues, ...approverValues }
   for (const id of selfStampedBlanks(fields, allValues)) delete allValues[id]
   const skipped = []
+
+  // Long Text boxes set to grow: rebuild their pages first, then everything below is drawn where it has moved to.
+  const growth = await planGrowth(base64, fields, allValues, font)
+  if (growth) {
+    for (const page of Object.keys(growth.pages).map(Number)) await reflowPage(doc, page, growth.pages[page].items)
+    fields = fieldsAfterGrowth(fields, growth)
+    pages = doc.getPages()
+  }
   markEmptyFields(pages, fields, allValues, font)
 
   // If the template PDF is itself a fillable form, values go into its own
@@ -444,10 +638,18 @@ async function fillOnePage(base64, fields, formValues, approverValues, employees
       continue
     }
 
+    // A box that grew: its own lines at its own size, from the top of the taller box.
+    if (field.__growLines) { drawGrowLines(page, coords, field.__growLines, field.__growSize, font); continue }
+
     const text = sanitize(displayValue(field, rawVal))
     if (!text) continue
 
     drawFieldValue(page, coords, text, font)
+  }
+
+  if (growth && growth.overflow.length) {
+    await addContinuationPages(doc, growth, font, await doc.embedFont(StandardFonts.HelveticaBold))
+    pages = doc.getPages()
   }
 
   drawControlledDocumentNotice(pages, italicFont)

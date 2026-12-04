@@ -133,8 +133,13 @@ function DynamicField({ field, value, onChange, readOnly, employees = [], signer
       const rows = Math.max(3, Math.min(10, (field.pdfCoords?.rowEdges?.length || 5) - 1))
       return <SpellField as="textarea" rows={rows} spellCheck lang="en" {...common} onChange={onChange} style={{ ...inputStyle, resize: 'vertical' }} />
     }
-    case 'textarea':
-      return <SpellField as="textarea" rows={4} spellCheck lang="en" {...common} onChange={onChange} style={{ ...inputStyle, resize: 'vertical' }} />
+    case 'textarea': {
+      // A box set to grow on the PDF grows here too: as many lines as its text needs (about 70 characters a line).
+      const rows = field.grow
+        ? Math.max(4, Math.min(40, String(value ?? '').split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 70)), 0) + 1))
+        : 4
+      return <SpellField as="textarea" rows={rows} spellCheck lang="en" {...common} onChange={onChange} style={{ ...inputStyle, resize: 'vertical' }} />
+    }
     case 'number':
       return <input type="number" {...common} />
     case 'date':
@@ -149,6 +154,9 @@ function DynamicField({ field, value, onChange, readOnly, employees = [], signer
     case 'score':
       // Worked out from the ticked rating rows; nobody types it.
       return <input type="text" readOnly value={value ?? ''} placeholder="Auto" tabIndex={-1} style={{ ...inputStyle, background: '#f4f4f7', cursor: 'not-allowed', fontWeight: 700 }} />
+    case 'autonumber':
+      // Given by the server when the form is first saved; nobody types it.
+      return <input type="text" readOnly value={value ?? ''} placeholder="Given when the form is saved" tabIndex={-1} style={{ ...inputStyle, background: '#f4f4f7', cursor: 'not-allowed', fontWeight: 700 }} />
     case 'serial':
       // Numbered by the form itself once something is entered on the row; nobody types it.
       return <input type="text" readOnly value={value ?? ''} placeholder="Auto" tabIndex={-1} style={{ ...inputStyle, background: '#f4f4f7', cursor: 'not-allowed', fontWeight: 700 }} />
