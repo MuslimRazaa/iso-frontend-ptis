@@ -2271,11 +2271,12 @@ function JobLogDescription() {
                         <td className="all-records-cell-date">{rd(entry.completionDate)}</td>
                         <td className="all-records-cell-remarks" style={{ maxWidth: 240, fontSize: 13, color: '#595966', whiteSpace: 'pre-line' }}>
                           {rv([
+                            // The departments' remarks in the order of the table's columns: Operations, Inventory, QHSE, IT, Finance.
                             entry.remarkOperations && `Operations: ${entry.remarkOperations}`,
-                            entry.remarkQhse && `QHSE: ${entry.remarkQhse}`,
                             entry.remarkInventory && `Inventory: ${entry.remarkInventory}`,
-                            entry.remarkAccounts && `Accounts: ${entry.remarkAccounts}`,
+                            entry.remarkQhse && `QHSE: ${entry.remarkQhse}`,
                             entry.remarkIt && `IT: ${entry.remarkIt}`,
+                            entry.remarkAccounts && `Finance: ${entry.remarkAccounts}`,
                             entry.remark, entry.remarks,
                           ].filter(Boolean).join('\n'))}
                         </td>

@@ -4,6 +4,7 @@ import Login from './mainScreens/Login'
 import VideoLoader from './components/VideoLoader'
 import { ToastHost, showToast } from './components/Toast'
 import { initModalScrollLock } from './utils/modalScrollLock'
+import ScrollToTop from './components/ScrollToTop'
 import RequireAuth from './components/RequireAuth'
 import { fetchSsoSession, applySsoSession, clearAuthKeys } from './utils/sso'
 import './assets/style.css'
@@ -217,6 +218,7 @@ function App() {
           the first page's code and data load while it plays rather than after it ends. */}
       {showLoader && !hasSeenLoader && <VideoLoader onLoadingComplete={handleLoadingComplete} />}
         <Router>
+          <ScrollToTop />
           <WelcomeToast />
           <SsoWatcher />
           <Suspense fallback={<RouteFallback />}>

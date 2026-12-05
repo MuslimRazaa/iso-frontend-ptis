@@ -5,6 +5,7 @@ import { API_ENDPOINTS } from '../../config/api'
 import StyledSelect from '../../components/StyledSelect'
 import StyledDatePicker from '../../components/StyledDatePicker'
 import ClearFilterButton from '../../components/ClearFilterButton'
+import PaginationBar from '../../components/PaginationBar'
 import { formatDate } from '../../utils/dateFormat'
 
 // One screen for every Safety Documentation report: the report itself says what its boxes, columns and rows
@@ -46,6 +47,11 @@ export default function SafetyReportViewer() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
+  // The list under a report (data.nfList) is shown 50 rows to a page, its heading held while the rows scroll.
+  const LIST_PAGE_SIZE = 50
+  const [listPage, setListPage] = useState(1)
+  // A new report (another month, region …) starts its list on page 1.
+  useEffect(() => { setListPage(1) }, [data])
   const month = `${y}-${String(m).padStart(2, '0')}`
   const filters = def?.filters || []
   const thisMonth = nowMonth()
@@ -231,7 +237,9 @@ export default function SafetyReportViewer() {
               <span style={{ fontSize: 12.5, fontWeight: 700, color: BRAND }}>{data.nfList.count} work order{data.nfList.count === 1 ? '' : 's'}</span>
             </div>
             <p style={{ margin: '0 0 12px', fontSize: 13, color: MUTED }}>{data.nfList.subtitle} Click a row to open that entry in the Job Log.</p>
-            <div style={{ overflow: 'auto', maxHeight: 360, border: `1px solid ${BORDER}`, borderRadius: 14 }}>
+            {/* One box: the rows scroll inside it with their heading held, the page numbers sit at its foot */}
+            <div style={{ border: `1px solid ${BORDER}`, borderRadius: 14, overflow: 'hidden', background: '#fff' }}>
+            <div style={{ overflow: 'auto', maxHeight: 360 }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
                   <tr style={{ background: '#f4f4f7', position: 'sticky', top: 0 }}>
@@ -241,7 +249,7 @@ export default function SafetyReportViewer() {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.nfList.rows.map(r => (
+                  {data.nfList.rows.slice((Math.min(listPage, Math.max(1, Math.ceil(data.nfList.rows.length / LIST_PAGE_SIZE))) - 1) * LIST_PAGE_SIZE, Math.min(listPage, Math.max(1, Math.ceil(data.nfList.rows.length / LIST_PAGE_SIZE))) * LIST_PAGE_SIZE).map(r => (
                     <tr
                       key={r.id}
                       className="jlr-nf-row"
@@ -259,6 +267,15 @@ export default function SafetyReportViewer() {
                   ))}
                 </tbody>
               </table>
+            </div>
+            <PaginationBar
+              page={Math.min(listPage, Math.max(1, Math.ceil(data.nfList.rows.length / LIST_PAGE_SIZE)))}
+              totalPages={Math.max(1, Math.ceil(data.nfList.rows.length / LIST_PAGE_SIZE))}
+              totalItems={data.nfList.rows.length}
+              pageSize={LIST_PAGE_SIZE}
+              onPageChange={setListPage}
+              itemLabel="work orders"
+            />
             </div>
             <style>{`.jlr-nf-row:hover, .jlr-nf-row:focus-visible { background: #fdf2f3; outline: none; } .jlr-nf-row:hover td:nth-child(3), .jlr-nf-row:focus-visible td:nth-child(3) { color: ${BRAND}; text-decoration: underline; }`}</style>
           </div>
