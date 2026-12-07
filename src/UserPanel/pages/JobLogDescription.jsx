@@ -2160,7 +2160,9 @@ function JobLogDescription() {
                     const deptGaps = deptFilter !== 'all' ? missingByDept(entry).filter(g => g.dept === deptLabel) : null
                     // In Progress and On Hold stay as they are; only the others become this department's Completed / Incomplete.
     const keepsStatus = ['in progress', 'on hold'].includes(String(entry.status || '').toLowerCase())
-    const shownStatus = deptGaps && !keepsStatus ? (deptGaps.length ? 'Incomplete' : 'Completed') : entry.status
+    // An entry that is Completed as a whole is Completed for every department (an old one marked Completed by hand keeps it).
+    const closedAsAWhole = String(entry.status || '').toLowerCase() === 'completed'
+    const shownStatus = deptGaps && !keepsStatus ? (deptGaps.length && !closedAsAWhole ? 'Incomplete' : 'Completed') : entry.status
                     const rowTone = ROW_TONES[String(shownStatus || '').toLowerCase()]
                     const woTags = String(entry.workOrder || '').split(',').map(t => t.trim()).filter(Boolean)
                     const woOpen = woTags.length > 1 && expandedWo.has(entry.id)
