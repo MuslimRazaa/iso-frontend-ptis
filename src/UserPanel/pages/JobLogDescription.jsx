@@ -8,6 +8,7 @@ import MultiSelect from '../../components/MultiSelect'
 import SearchSelect from '../../components/SearchSelect'
 import WorkOrderTagInput from '../../components/WorkOrderTagInput'
 import WorkOrderCell from '../../components/WorkOrderCell'
+import { tagsOf, parseRefs, joinRefs, refOf, syncWorkOrderRefs } from '../../JLR/workOrderRefs'
 import StyledDatePicker from '../../components/StyledDatePicker'
 import InfoTooltip from '../../components/InfoTooltip'
 import SpellField from '../../ISOForms/components/SpellField'
@@ -57,6 +58,7 @@ const fromDB = row => ({
   inspectorName: row.inspector_name || '',
   inspectorTeam: row.inspector_team || '',
   reference: row.reference || '',
+  workOrderRefs: parseRefs(row.work_order_refs),
   location: row.location || '',
   natureOfJob: row.nature_of_job || '',
   startDate: row.start_date ? row.start_date.slice(0, 10) : '',
@@ -117,6 +119,8 @@ const toDB = data => ({
   inspector_name: data.inspectorName || null,
   inspector_team: data.inspectorTeam || null,
   reference: data.reference || null,
+  // The reference of each work order (only when there are several; the server keeps `reference` as their one-line form).
+  work_order_refs: tagsOf(data.workOrder).length > 1 && data.workOrderRefs && Object.keys(data.workOrderRefs).length ? data.workOrderRefs : null,
   location: data.location || null,
   nature_of_job: data.natureOfJob || null,
   start_date: data.startDate || null,
@@ -292,7 +296,7 @@ const KNOWN_LOCATIONS = [
 
 const emptyEntry = {
   sNo: '', client: '', workOrder: '', inspectorName: '', inspectorTeam: '',
-  reference: '', location: '', natureOfJob: '', startDate: '', endDate: '',
+  reference: '', workOrderRefs: {}, location: '', natureOfJob: '', startDate: '', endDate: '',
   entryDate: '', vehicleUsed: '', driver: '', days: '', calculatedDays: '', manPower: '',
   manHours: '', drivenKm: '', jmps: '', tra: '', equipCL: '', vLog: '', tbt: '',
   status: '', completionDate: '', rept: '', exp: '', accounts: '', it: '',
@@ -369,6 +373,40 @@ const PaperworkBadge = ({ value }) => {
 }
 
 // QHSE's service ratings: a 0–5 number in the colour of how good it is, and the ten together as a percentage.
+// The references the form starts with for an existing entry: its own, or (an entry made before each work order had one)
+// its one shared reference on every work order, so nothing it showed is lost.
+const editRefs = (e) => {
+  const tags = tagsOf(e.workOrder)
+  if (tags.length < 2) return {}
+  const own = e.workOrderRefs || {}
+  if (Object.keys(own).length) return own
+  return e.reference ? Object.fromEntries(tags.map(t => [t, e.reference])) : {}
+}
+
+// One Reference choice (the fixed options, or "Others" with its own text) — the form has one per work order.
+function ReferenceInput({ value, onChange, disabled, selectStyle }) {
+  const [others, setOthers] = useState(false)
+  const choice = REFERENCE_OPTIONS.includes(value) ? value : ((value || others) ? 'Others' : '')
+  return (
+    <>
+      <StyledSelect
+        value={choice}
+        disabled={disabled}
+        options={REFERENCE_OPTIONS}
+        extraOptions={[{ value: 'Others', label: 'Others (enter manually)' }]}
+        emptyOptionLabel="— Select —"
+        style={selectStyle}
+        onChange={v => {
+          if (v === 'Others') { setOthers(true); if (REFERENCE_OPTIONS.includes(value)) onChange('') } else { setOthers(false); onChange(v) }
+        }} />
+      {choice === 'Others' && (
+        <input type="text" value={value} placeholder="Enter reference…" style={{ marginTop: 6 }}
+          disabled={disabled} onChange={e => onChange(e.target.value)} />
+      )}
+    </>
+  )
+}
+
 const RatingBadge = ({ value }) => {
   if (value === '' || value === null || value === undefined) return <span style={{ color: '#c0c0cc' }}>—</span>
   const t = ratingTone(value)
@@ -1267,7 +1305,7 @@ function JobLogDescription() {
     setModalState({
       sNo: f('sNo'), client: f('client'), workOrder: f('workOrder'),
       inspectorName: f('inspectorName'), inspectorTeam: f('inspectorTeam'),
-      reference: f('reference'), location: f('location'), natureOfJob: f('natureOfJob'),
+      reference: f('reference'), workOrderRefs: editRefs(entry), location: f('location'), natureOfJob: f('natureOfJob'),
       startDate: f('startDate'), endDate: f('endDate'), entryDate: f('entryDate'),
       vehicleUsed: f('vehicleUsed'), driver: f('driver'), days: f('days'), calculatedDays: f('calculatedDays'),
       manPower: f('manPower'), manHours: f('manHours'), drivenKm: f('drivenKm'),
@@ -1291,7 +1329,12 @@ function JobLogDescription() {
     setActiveTab('details'); setInspectorChangesList([]); resetInspectorChangeForm()
   }
   // A rating follows the NF rule (NF on one point is NF on all ten); every other field is just set.
-  const handleModalChange = (k, v) => setModalState(p => (RATING_COLS.includes(k) ? withRating(p, k, v) : { ...p, [k]: v }))
+  // A work order change takes its reference along (see JLR/workOrderRefs.js).
+  const handleModalChange = (k, v) => setModalState(p => {
+    if (RATING_COLS.includes(k)) return withRating(p, k, v)
+    if (k === 'workOrder') return syncWorkOrderRefs(p, v)
+    return { ...p, [k]: v }
+  })
 
   // Man Hours is auto-calculated: Calculated Days × Man Power × 10 (not manual).
   useEffect(() => {
@@ -1310,6 +1353,14 @@ function JobLogDescription() {
     setRefChoice(REFERENCE_OPTIONS.includes(r) ? r : (r ? 'Others' : ''))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isModalOpen, editingId])
+  // Back to a single work order, the one Reference field shows that work order's reference again.
+  const manyWo = tagsOf(modalState.workOrder).length > 1
+  useEffect(() => {
+    if (!isModalOpen || manyWo) return
+    const r = modalState.reference || ''
+    setRefChoice(REFERENCE_OPTIONS.includes(r) ? r : (r ? 'Others' : ''))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [manyWo])
 
   // Who is acting, for the audit trail — this app has no session to read it
   // from server-side, so it rides along as a query param on every mutating
@@ -2211,7 +2262,7 @@ function JobLogDescription() {
                           {rv(entry.inspectorTeam)}
                           {teamReplaceReason && <InfoTooltip text={teamReplaceReason} />}
                         </td>
-                        <td className="all-records-cell-text" style={{ fontSize: 12, color: '#7a7a8c' }}>{rv(entry.reference)}</td>
+                        <td className="all-records-cell-text" style={{ fontSize: 12, color: '#7a7a8c' }}>{rv(refOf(entry, wo))}</td>
                         <td className="all-records-cell-text">{rv(entry.location)}</td>
                         <td className="all-records-cell-description">{rv(entry.natureOfJob)}</td>
                         <td className="all-records-cell-date">{rd(entry.startDate)}</td>
@@ -2503,30 +2554,52 @@ function JobLogDescription() {
                 </div>
                 {/* Reference is an Operations field that Finance may fill in too; it still counts as Operations' own
                     (missing lists, status), and every other Operations field stays locked for Finance. */}
-                <label><span>Reference</span>
-                  <StyledSelect
-                    value={refChoice}
-                    disabled={!canEditReference}
-                    options={REFERENCE_OPTIONS}
-                    extraOptions={[{ value: 'Others', label: 'Others (enter manually)' }]}
-                    emptyOptionLabel="— Select —"
-                    style={modalSelectStyle}
-                    onChange={v => {
-                      setRefChoice(v)
-                      if (v === 'Others') {
-                        // keep any existing custom text; clear if it was a fixed option
-                        if (REFERENCE_OPTIONS.includes(modalState.reference)) handleModalChange('reference', '')
-                      } else {
-                        handleModalChange('reference', v) // fixed option or '' (Select)
-                      }
-                    }} />
-                  {refChoice === 'Others' && (
-                    <input type="text" value={modalState.reference} placeholder="Enter reference…"
-                      style={{ marginTop: 6 }}
+                {manyWo ? (
+                  <div className="field-col" style={{ gridColumn: '1 / -1' }}><span>Reference <span style={{ fontWeight: 500, color: '#7a7a8c', fontSize: 12 }}>(one for each work order, in the same order)</span></span>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '12px 16px' }}>
+                      {tagsOf(modalState.workOrder).map(tag => (
+                        <div key={tag} style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
+                          <span title="Work order" style={{ alignSelf: 'flex-start', padding: '2px 8px', borderRadius: 6, background: '#f0f7ff', color: '#2f74bf', fontSize: 12, fontWeight: 700 }}>{tag}</span>
+                          <div style={{ minWidth: 0 }}>
+                            <ReferenceInput
+                              value={(modalState.workOrderRefs && modalState.workOrderRefs[tag]) || ''}
+                              disabled={!canEditReference}
+                              selectStyle={modalSelectStyle}
+                              onChange={v => setModalState(prev => {
+                                const refs = { ...(prev.workOrderRefs || {}), [tag]: v }
+                                return { ...prev, workOrderRefs: refs, reference: joinRefs(tagsOf(prev.workOrder), refs) }
+                              })} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <label><span>Reference</span>
+                    <StyledSelect
+                      value={refChoice}
                       disabled={!canEditReference}
-                      onChange={e => handleModalChange('reference', e.target.value)} />
-                  )}
-                </label>
+                      options={REFERENCE_OPTIONS}
+                      extraOptions={[{ value: 'Others', label: 'Others (enter manually)' }]}
+                      emptyOptionLabel="— Select —"
+                      style={modalSelectStyle}
+                      onChange={v => {
+                        setRefChoice(v)
+                        if (v === 'Others') {
+                          // keep any existing custom text; clear if it was a fixed option
+                          if (REFERENCE_OPTIONS.includes(modalState.reference)) handleModalChange('reference', '')
+                        } else {
+                          handleModalChange('reference', v) // fixed option or '' (Select)
+                        }
+                      }} />
+                    {refChoice === 'Others' && (
+                      <input type="text" value={modalState.reference} placeholder="Enter reference…"
+                        style={{ marginTop: 6 }}
+                        disabled={!canEditReference}
+                        onChange={e => handleModalChange('reference', e.target.value)} />
+                    )}
+                  </label>
+                )}
               </div>
 
               <div className="form-row">
