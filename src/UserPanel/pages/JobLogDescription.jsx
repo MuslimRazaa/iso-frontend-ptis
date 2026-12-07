@@ -63,6 +63,7 @@ const fromDB = row => ({
   endDate: row.end_date ? row.end_date.slice(0, 10) : '',
   entryDate: row.entry_date ? row.entry_date.slice(0, 10) : '',
   vehicleUsed: row.vehicle_used || '',
+  driver: row.driver || '',
   days: row.days != null ? String(row.days) : '',
   calculatedDays: row.calculated_days != null ? String(row.calculated_days) : '',
   manPower: row.man_power != null ? String(row.man_power) : '',
@@ -122,6 +123,7 @@ const toDB = data => ({
   end_date: data.endDate || null,
   entry_date: data.entryDate || null,
   vehicle_used: data.vehicleUsed || null,
+  driver: data.driver || null,
   days: data.days || null,
   calculated_days: data.calculatedDays || null,
   man_power: data.manPower || null,
@@ -291,7 +293,7 @@ const KNOWN_LOCATIONS = [
 const emptyEntry = {
   sNo: '', client: '', workOrder: '', inspectorName: '', inspectorTeam: '',
   reference: '', location: '', natureOfJob: '', startDate: '', endDate: '',
-  entryDate: '', vehicleUsed: '', days: '', calculatedDays: '', manPower: '',
+  entryDate: '', vehicleUsed: '', driver: '', days: '', calculatedDays: '', manPower: '',
   manHours: '', drivenKm: '', jmps: '', tra: '', equipCL: '', vLog: '', tbt: '',
   status: '', completionDate: '', rept: '', exp: '', accounts: '', it: '',
   submissionDate: '', invoiceSubmissionDate: '', qhseReceivingDate: '', inventoryReceivingDate: '', accountsReceivingDate: '', itReceivingDate: '',
@@ -428,6 +430,7 @@ const EXPORT_COLUMNS = [
   ['Start Date', 'startDate'],
   ['End Date', 'endDate'],
   ['Vehicle Used', 'vehicleUsed'],
+  ['Driver', 'driver'],
   ['Days', 'days'],
   ['Calculated Days', 'calculatedDays'],
   ['Man Power', 'manPower'],
@@ -512,7 +515,7 @@ const FIELD_DEPT = {
   inspectorName: 'operations', inspectorTeam: 'operations', reference: 'operations',
   location: 'operations', natureOfJob: 'operations',
   startDate: 'operations', endDate: 'operations', entryDate: 'operations',
-  vehicleUsed: 'operations', days: 'operations', calculatedDays: 'operations',
+  vehicleUsed: 'operations', driver: 'operations', days: 'operations', calculatedDays: 'operations',
   manPower: 'operations', manHours: 'operations', drivenKm: 'operations',
   jmps: 'operations', status: 'operations', completionDate: 'operations',
   source: 'operations', remark: 'operations', remarks: 'operations',
@@ -545,7 +548,7 @@ const calculateDays = (startDate, endDate) => {
 const COL_GROUPS = [
   { label: 'Identification', span: 8, color: '#eef3ff', textColor: '#2f74bf', borderColor: '#c9dcf5' },
   { label: 'Job Details', span: 4, color: '#fff8ef', textColor: '#c87e1c', borderColor: '#ffe4c4' },
-  { label: 'Operational Metrics', span: 9, color: '#f0fff8', textColor: '#1d814c', borderColor: '#c3ecd4' },
+  { label: 'Operational Metrics', span: 10, color: '#f0fff8', textColor: '#1d814c', borderColor: '#c3ecd4' },
   { label: 'Inventory', span: 5, color: '#fff9e6', textColor: '#a87800', borderColor: '#f4dd9d' },
   { label: 'QHSE', span: 17, color: '#fdf5ff', textColor: '#7c3aed', borderColor: '#ddb8f7' },
   { label: 'IT', span: 2, color: '#eefafb', textColor: '#0e7490', borderColor: '#b3dde6' },
@@ -766,13 +769,14 @@ function JobLogDescription() {
     if (jlrPerms.full) return true            // full access overrides
     return !!jlrPerms[dept]
   }
-  // Reference belongs to Operations, but Finance fills it in as well.
-  const canEditReference = canEdit('operations') || canEdit('accounts')
+  // Reference belongs to Operations, but Finance fills it in as well, and so does anyone given
+  // "JLR — Reference only" on the ERP's employee form (every other field stays locked for them).
+  const canEditReference = canEdit('operations') || canEdit('accounts') || !!(jlrPerms && jlrPerms.reference)
   // Putting a job on hold is Operations' call alone — other departments see the switch, not use it.
   const canHold = !!(jlrPerms && jlrPerms.operations)
   const canAccessAnyJlr = jlrPerms && (
     jlrPerms.full || jlrPerms.operations || jlrPerms.qhse ||
-    jlrPerms.inventory || jlrPerms.accounts || jlrPerms.it
+    jlrPerms.inventory || jlrPerms.accounts || jlrPerms.it || jlrPerms.reference
   )
   const isAdminContext = !isUser   // shorthand for "no permission restrictions apply"
   const [isModalOpen, setIsModalOpen] = useState(false)
@@ -996,6 +1000,7 @@ function JobLogDescription() {
   const [jlLocations, setJlLocations] = useState([])  // [{ id, name }]
   const [jlInspectors, setJlInspectors] = useState([])// [{ id, name }]
   const [jlTeams, setJlTeams] = useState([])          // [{ id, name }]
+  const [drivers, setDrivers] = useState([])          // [{ id, name }] employees with a driving licence
 
   const fetchList = useCallback(async (path, setter) => {
     try {
@@ -1009,9 +1014,10 @@ function JobLogDescription() {
   const fetchJlLocations = useCallback(() => fetchList('locations',  setJlLocations), [fetchList])
   const fetchInspectors  = useCallback(() => fetchList('inspectors', setJlInspectors),[fetchList])
   const fetchTeams       = useCallback(() => fetchList('teams',      setJlTeams),     [fetchList])
+  const fetchDrivers     = useCallback(() => fetchList('drivers',    setDrivers),     [fetchList])
 
-  useEffect(() => { fetchCustomers(); fetchJlLocations(); fetchInspectors(); fetchTeams() },
-    [fetchCustomers, fetchJlLocations, fetchInspectors, fetchTeams])
+  useEffect(() => { fetchCustomers(); fetchJlLocations(); fetchInspectors(); fetchTeams(); fetchDrivers() },
+    [fetchCustomers, fetchJlLocations, fetchInspectors, fetchTeams, fetchDrivers])
 
   // Generic admin add → POST, refresh that list, return the saved name so the
   // caller can immediately select it.
@@ -1263,7 +1269,7 @@ function JobLogDescription() {
       inspectorName: f('inspectorName'), inspectorTeam: f('inspectorTeam'),
       reference: f('reference'), location: f('location'), natureOfJob: f('natureOfJob'),
       startDate: f('startDate'), endDate: f('endDate'), entryDate: f('entryDate'),
-      vehicleUsed: f('vehicleUsed'), days: f('days'), calculatedDays: f('calculatedDays'),
+      vehicleUsed: f('vehicleUsed'), driver: f('driver'), days: f('days'), calculatedDays: f('calculatedDays'),
       manPower: f('manPower'), manHours: f('manHours'), drivenKm: f('drivenKm'),
       jmps: f('jmps'), tra: f('tra'), equipCL: f('equipCL'), vLog: f('vLog'), tbt: f('tbt'),
       status: f('statusManual'), completionDate: f('completionDate'), rept: f('rept'),
@@ -2073,6 +2079,7 @@ function JobLogDescription() {
                   <th>Location</th><th>Nature of Job</th>
                   <th>Job Start</th><th>Job End</th>
                   <th>Vehicle Plate</th>
+                  <th>Driver</th>
                   <th title="Days on job">Days</th>
                   <th title="Calculated days (start→end)">Calc. Days</th>
                   <th title="No. of personnel">Man Power</th>
@@ -2112,7 +2119,7 @@ function JobLogDescription() {
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={54 + extraCols} style={{ padding: '60px 32px', textAlign: 'center' }}>
+                    <td colSpan={55 + extraCols} style={{ padding: '60px 32px', textAlign: 'center' }}>
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
                         <span style={{ fontSize: 36 }}>⏳</span>
                         <span style={{ fontSize: 15, fontWeight: 600, color: '#7a7a8c' }}>Loading job log entries…</span>
@@ -2121,7 +2128,7 @@ function JobLogDescription() {
                   </tr>
                 ) : entries.length === 0 ? (
                   <tr>
-                    <td colSpan={54 + extraCols} style={{ padding: '60px 32px', textAlign: 'center' }}>
+                    <td colSpan={55 + extraCols} style={{ padding: '60px 32px', textAlign: 'center' }}>
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
                         <ClipboardList size={44} color="#b9c0cf" />
                         <span style={{ fontSize: 16, fontWeight: 700, color: '#1f1f27' }}>No job log entries found</span>
@@ -2208,6 +2215,7 @@ function JobLogDescription() {
                         <td className="all-records-cell-date">{rd(entry.startDate)}</td>
                         <td className="all-records-cell-date">{rd(entry.endDate)}</td>
                         <td className="all-records-cell-text">{rv(entry.vehicleUsed)}</td>
+                        <td className="all-records-cell-text">{rv(entry.driver)}</td>
                         <td className="all-records-cell-text" style={{ textAlign: 'center', fontWeight: 700 }}>{rv(entry.days)}</td>
                         <td className="all-records-cell-text" style={{ textAlign: 'center', fontWeight: 700 }}>{rv(entry.calculatedDays)}</td>
                         <td className="all-records-cell-text" style={{ textAlign: 'center' }}>{rv(entry.manPower)}</td>
@@ -2597,6 +2605,16 @@ function JobLogDescription() {
                   <input type="text" value={modalState.vehicleUsed} placeholder="Hilux-12"
                     disabled={!canEdit('operations')}
                     onChange={e => handleModalChange('vehicleUsed', e.target.value)} /></label>
+                <div className="field-col"><span>Driver</span>
+                  {/* Employees whose driving licence is on file in the ERP (Employees → Driving License). */}
+                  <SearchSelect
+                    value={modalState.driver}
+                    options={Array.from(new Set([...drivers.map(d => d.name), ...(modalState.driver ? [modalState.driver] : [])]))}
+                    placeholder="— Select driver —"
+                    searchPlaceholder="Search driver…"
+                    disabled={!canEdit('operations')}
+                    onChange={val => handleModalChange('driver', val)} />
+                </div>
                 <label><span>Days (auto)</span>
                   <input type="number" readOnly
                     value={calculateDays(modalState.startDate, modalState.endDate)}
