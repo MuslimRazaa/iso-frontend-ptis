@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { BsFileEarmarkPdf, BsDownload } from 'react-icons/bs'
 import { API_ENDPOINTS } from '../../config/api'
@@ -6,6 +6,7 @@ import StyledSelect from '../../components/StyledSelect'
 import StyledDatePicker from '../../components/StyledDatePicker'
 import ClearFilterButton from '../../components/ClearFilterButton'
 import PaginationBar from '../../components/PaginationBar'
+import WorkOrderCell from '../../components/WorkOrderCell'
 import { formatDate } from '../../utils/dateFormat'
 
 // One screen for every Safety Documentation report: the report itself says what its boxes, columns and rows
@@ -50,6 +51,19 @@ export default function SafetyReportViewer() {
   // The list under a report (data.nfList) is shown 50 rows to a page, its heading held while the rows scroll.
   const LIST_PAGE_SIZE = 50
   const [listPage, setListPage] = useState(1)
+  // Entries of the NF list whose other work orders are open (the same dropdown as the Job Log table).
+  const [openWo, setOpenWo] = useState(() => new Set())
+  const nfBoxRef = useRef(null)
+  // A click anywhere outside the list (or Esc) closes every open dropdown.
+  useEffect(() => {
+    if (!openWo.size) return undefined
+    const away = (e) => { if (nfBoxRef.current && !nfBoxRef.current.contains(e.target)) setOpenWo(new Set()) }
+    const esc = (e) => { if (e.key === 'Escape') setOpenWo(new Set()) }
+    document.addEventListener('mousedown', away)
+    document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc) }
+  }, [openWo])
+  const toggleWo = (id) => setOpenWo(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n })
   // A new report (another month, region …) starts its list on page 1.
   useEffect(() => { setListPage(1) }, [data])
   const month = `${y}-${String(m).padStart(2, '0')}`
@@ -234,11 +248,11 @@ export default function SafetyReportViewer() {
           <div style={{ marginTop: 28 }}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap', marginBottom: 4 }}>
               <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: INK }}>{data.nfList.title}</h2>
-              <span style={{ fontSize: 12.5, fontWeight: 700, color: BRAND }}>{data.nfList.count} work order{data.nfList.count === 1 ? '' : 's'}</span>
+              <span style={{ fontSize: 12.5, fontWeight: 700, color: BRAND }}>{data.nfList.count} entr{data.nfList.count === 1 ? 'y' : 'ies'}</span>
             </div>
             <p style={{ margin: '0 0 12px', fontSize: 13, color: MUTED }}>{data.nfList.subtitle} Click a row to open that entry in the Job Log.</p>
             {/* One box: the rows scroll inside it with their heading held, the page numbers sit at its foot */}
-            <div style={{ border: `1px solid ${BORDER}`, borderRadius: 14, overflow: 'hidden', background: '#fff' }}>
+            <div ref={nfBoxRef} style={{ border: `1px solid ${BORDER}`, borderRadius: 14, overflow: 'hidden', background: '#fff' }}>
             <div style={{ overflow: 'auto', maxHeight: 360 }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
@@ -249,22 +263,33 @@ export default function SafetyReportViewer() {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.nfList.rows.slice((Math.min(listPage, Math.max(1, Math.ceil(data.nfList.rows.length / LIST_PAGE_SIZE))) - 1) * LIST_PAGE_SIZE, Math.min(listPage, Math.max(1, Math.ceil(data.nfList.rows.length / LIST_PAGE_SIZE))) * LIST_PAGE_SIZE).map(r => (
-                    <tr
-                      key={r.id}
-                      className="jlr-nf-row"
-                      tabIndex={0}
-                      role="link"
-                      title="Open this entry in the Job Log"
-                      onClick={() => navigate(`${base}/entries?entry=${r.entryId}`)}
-                      onKeyDown={(e) => { if (e.key === 'Enter') navigate(`${base}/entries?entry=${r.entryId}`) }}
-                      style={{ borderTop: `1px solid ${BORDER}`, cursor: 'pointer' }}
-                    >
-                      {data.nfList.columns.map(c => (
-                        <td key={c.key} style={{ padding: '9px 12px', textAlign: c.align || 'left', fontWeight: c.bold ? 700 : 400, color: c.key === 'no' ? BRAND : INK, whiteSpace: c.type === 'date' ? 'nowrap' : undefined }}>{cell(c, r)}</td>
-                      ))}
-                    </tr>
-                  ))}
+                  {data.nfList.rows.slice((Math.min(listPage, Math.max(1, Math.ceil(data.nfList.rows.length / LIST_PAGE_SIZE))) - 1) * LIST_PAGE_SIZE, Math.min(listPage, Math.max(1, Math.ceil(data.nfList.rows.length / LIST_PAGE_SIZE))) * LIST_PAGE_SIZE).flatMap(r => {
+                    const orders = String(r.workOrder || '').split(',').map(t => t.trim()).filter(Boolean)
+                    const open = orders.length > 1 && openWo.has(r.entryId)
+                    const openEntry = () => navigate(`${base}/entries?entry=${r.entryId}`)
+                    // The entry's own row carries its first work order; opening the dropdown shows the row again for each other one.
+                    const line = (key, wo, main) => (
+                      <tr
+                        key={key}
+                        className="jlr-nf-row"
+                        tabIndex={0}
+                        role="link"
+                        title="Open this entry in the Job Log"
+                        onClick={openEntry}
+                        onKeyDown={(e) => { if (e.key === 'Enter') openEntry() }}
+                        style={{ borderTop: `1px solid ${BORDER}`, cursor: 'pointer', ...(main ? {} : { background: '#fafcff' }) }}
+                      >
+                        {data.nfList.columns.map(c => (
+                          <td key={c.key} style={{ padding: '9px 12px', textAlign: c.align || 'left', fontWeight: c.bold ? 700 : 400, color: c.key === 'no' ? BRAND : INK, whiteSpace: c.type === 'date' ? 'nowrap' : undefined }}>
+                            {c.key === 'workOrder'
+                              ? <WorkOrderCell value={wo} count={main ? orders.length : 1} open={open} onToggle={(e) => { e.stopPropagation(); toggleWo(r.entryId) }} />
+                              : (c.key === 'no' && !main ? '' : cell(c, r))}
+                          </td>
+                        ))}
+                      </tr>
+                    )
+                    return [line(r.id, orders[0] || r.workOrder, true), ...(open ? orders.slice(1).map((wo, i) => line(`${r.id}-${i + 1}`, wo, false)) : [])]
+                  })}
                 </tbody>
               </table>
             </div>
@@ -274,7 +299,7 @@ export default function SafetyReportViewer() {
               totalItems={data.nfList.rows.length}
               pageSize={LIST_PAGE_SIZE}
               onPageChange={setListPage}
-              itemLabel="work orders"
+              itemLabel="entries"
             />
             </div>
             <style>{`.jlr-nf-row:hover, .jlr-nf-row:focus-visible { background: #fdf2f3; outline: none; } .jlr-nf-row:hover td:nth-child(3), .jlr-nf-row:focus-visible td:nth-child(3) { color: ${BRAND}; text-decoration: underline; }`}</style>
