@@ -20,7 +20,7 @@ import { MdOutlineHealthAndSafety } from 'react-icons/md'
 import {
   Plus, RefreshCw, Upload, Trash2, Search, Calendar, AlertTriangle, X,
   ClipboardList, CheckCircle2, Clock, CircleDashed, Pencil, Download, FileSpreadsheet,
-  ChevronRight, ChevronDown, Users, MapPin, Building2, Send
+  ChevronRight, ChevronDown, Users, MapPin, Building2, Send, Pause, Play
 } from 'lucide-react'
 import { formatDate } from '../../utils/dateFormat'
 import { RATING_ITEMS, RATING_COLS, RATING_CHOICES, feedbackPercent, ratingTone, percentTone, withRating } from '../../JLR/serviceRatings'
@@ -40,6 +40,103 @@ const fromDBInspectorChange = c => ({
   reason: c.reason || '',
   createdBy: c.created_by || '',
 })
+
+const fromDBPause = p => ({
+  id: p.id,
+  pauseDate: p.pause_date ? String(p.pause_date).slice(0, 10) : '',
+  resumeDate: p.resume_date ? String(p.resume_date).slice(0, 10) : '',
+  reason: p.reason || '',
+  pausedBy: p.paused_by || '',
+  resumedBy: p.resumed_by || '',
+})
+
+/* ── Pause / Resume ─────────────────────────────────────────────
+   A pause stops the job from pauseDate up to the day before resumeDate (no
+   resumeDate: still paused). The ERP counts nobody on the job as Field on
+   those days. */
+const ymdAddDays = (ymd, n) => {
+  const [y, m, d] = ymd.split('-').map(Number)
+  const t = new Date(y, m - 1, d + n)
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
+}
+const ymdDiff = (a, b) => { // b - a, whole days
+  const [y1, m1, d1] = a.split('-').map(Number)
+  const [y2, m2, d2] = b.split('-').map(Number)
+  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000)
+}
+// Where a job stands today: the pause in force (or the open one still to come), if any.
+function pauseStateOf(pauses, today) {
+  const list = pauses || []
+  const now = list.find(p => p.pauseDate <= today && (!p.resumeDate || p.resumeDate > today)) || null
+  const open = list.find(p => !p.resumeDate) || null
+  return { now, open, current: now || open }
+}
+const pausedDaysText = (p) => {
+  if (!p.resumeDate) return null
+  const n = ymdDiff(p.pauseDate, p.resumeDate)
+  return `${n} day${n === 1 ? '' : 's'}`
+}
+const PAUSE_CSS = `
+.jlr-pp-btn{position:relative;display:inline-flex;align-items:center;gap:9px;height:38px;padding:0 15px 0 5px;border-radius:999px;border:1px solid #e0e0e6;background:#fff;font-size:13px;font-weight:700;cursor:pointer;
+  transition:background .4s ease,border-color .4s ease,color .4s ease,box-shadow .25s ease,transform .15s ease}
+.jlr-pp-btn:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 6px 16px rgba(20,20,40,.10)}
+.jlr-pp-btn:active:not(:disabled){transform:scale(.95)}
+.jlr-pp-btn:disabled{cursor:not-allowed;opacity:.5}
+.jlr-pp-disc{position:relative;width:28px;height:28px;border-radius:50%;color:#fff;flex-shrink:0;
+  transition:background .4s ease,transform .6s cubic-bezier(.34,1.56,.64,1)}
+.jlr-pp-btn.is-running{color:#b26a00;border-color:#ffdca8;background:#fffaf2}
+.jlr-pp-btn.is-running .jlr-pp-disc{background:linear-gradient(135deg,#ffb347,#f08a00)}
+.jlr-pp-btn.is-paused{color:#1d814c;border-color:#bfe9d1;background:#f2fff8}
+.jlr-pp-btn.is-paused .jlr-pp-disc{background:linear-gradient(135deg,#3ccf83,#1d9a5a);transform:rotate(360deg)}
+.jlr-pp-btn.is-paused .jlr-pp-disc::after{content:'';position:absolute;inset:0;border-radius:50%;animation:jlrPpPulse 1.8s ease-out infinite}
+.jlr-pp-icon{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  transition:opacity .3s ease,transform .5s cubic-bezier(.34,1.56,.64,1)}
+.jlr-pp-icon.off{opacity:0;transform:scale(.2) rotate(-120deg)}
+.jlr-pp-label{display:inline-grid;text-align:left}
+.jlr-pp-label>span{grid-area:1/1;white-space:nowrap;transition:opacity .3s ease,transform .4s cubic-bezier(.34,1.56,.64,1)}
+.jlr-pp-label>span.off{opacity:0;transform:translateY(9px)}
+.jlr-pp-label>span.off.up{transform:translateY(-9px)}
+@keyframes jlrPpPulse{0%{box-shadow:0 0 0 0 rgba(29,154,90,.5)}100%{box-shadow:0 0 0 11px rgba(29,154,90,0)}}
+.jlr-paused-pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:700;
+  background:#fff7e6;color:#b26a00;border:1px solid #ffdca8;white-space:nowrap}
+.jlr-paused-pill .dot{width:7px;height:7px;border-radius:50%;background:#f08a00;animation:jlrPpBlink 1.4s ease-in-out infinite}
+.jlr-paused-pill.soon{background:#f4f4f7;color:#595966;border-color:#e0e0e6}
+.jlr-paused-pill.soon .dot{background:#9a9aaa;animation:none}
+@keyframes jlrPpBlink{0%,100%{opacity:1}50%{opacity:.25}}
+.jlr-pp-panel{animation:jlrPpIn .35s cubic-bezier(.2,.9,.3,1.2) both}
+.jlr-pause-row{animation:jlrPpIn .35s ease both}
+@keyframes jlrPpIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+.jlr-pp-chip{padding:5px 11px;border-radius:999px;border:1px solid #e0e0e6;background:#fff;font-size:12px;font-weight:600;color:#595966;cursor:pointer;transition:all .18s ease}
+.jlr-pp-chip:hover{border-color:#f0b35a;color:#b26a00}
+.jlr-pp-chip.on{background:#fff4e2;border-color:#f0b35a;color:#b26a00}
+@media (prefers-reduced-motion: reduce){.jlr-pp-btn,.jlr-pp-btn *,.jlr-pp-btn *::after,.jlr-pp-panel,.jlr-pause-row,.jlr-paused-pill .dot{transition:none!important;animation:none!important}}
+`
+function useInjectCss(id, css) {
+  useEffect(() => {
+    if (document.getElementById(id)) return
+    const el = document.createElement('style')
+    el.id = id; el.textContent = css
+    document.head.appendChild(el)
+  }, [id, css])
+}
+
+// The round Pause ⇄ Play button: the icons and the words cross-fade and the disc spins between the two.
+function PauseResumeButton({ paused, disabled, title, onClick, active }) {
+  return (
+    <button type="button" className={`jlr-pp-btn ${paused ? 'is-paused' : 'is-running'}`}
+      disabled={disabled} title={title} onClick={onClick} aria-pressed={!!active}
+      aria-label={paused ? 'Resume job' : 'Pause job'}>
+      <span className="jlr-pp-disc">
+        <span className={`jlr-pp-icon ${paused ? 'off' : ''}`}><Pause size={14} strokeWidth={3} fill="currentColor" /></span>
+        <span className={`jlr-pp-icon ${paused ? '' : 'off'}`}><Play size={14} strokeWidth={3} fill="currentColor" style={{ marginLeft: 2 }} /></span>
+      </span>
+      <span className="jlr-pp-label">
+        <span className={paused ? 'off up' : ''}>Pause Job</span>
+        <span className={paused ? '' : 'off'}>Resume Job</span>
+      </span>
+    </button>
+  )
+}
 
 // "Closed" is now "Completed". Rows saved under the old wording read as the new
 // one, so the badge, the filter and the counts agree even before (or without)
@@ -110,6 +207,7 @@ const fromDB = row => ({
   consumption: row.consumption || '',
   gatePass: row.gate_pass || '',
   inspectorChanges: Array.isArray(row.inspector_changes) ? row.inspector_changes.map(fromDBInspectorChange) : [],
+  pauses: Array.isArray(row.pauses) ? row.pauses.map(fromDBPause) : [],
 })
 
 const toDB = data => ({
@@ -836,6 +934,17 @@ function JobLogDescription() {
   const [changeSaving, setChangeSaving] = useState(false)
   const [changeError, setChangeError] = useState('')
 
+  /* ── Pause / Resume (edit mode only) ─────────────────────────── */
+  useInjectCss('jlr-pause-css', PAUSE_CSS)
+  const [pausesList, setPausesList] = useState([])
+  const [pausePanel, setPausePanel] = useState(null)   // null | 'pause' | 'resume'
+  const [pauseFrom, setPauseFrom] = useState('')
+  const [pauseUntil, setPauseUntil] = useState('')     // the day it resumes (optional when pausing)
+  const [pauseReason, setPauseReason] = useState('')
+  const [pauseSaving, setPauseSaving] = useState(false)
+  const [pauseError, setPauseError] = useState('')
+  const resetPausePanel = () => { setPausePanel(null); setPauseFrom(''); setPauseUntil(''); setPauseReason(''); setPauseError('') }
+
   const resetInspectorChangeForm = () => {
     setChangeMode('add'); setChangeField('inspector')
     setChangeOldValue(''); setChangeNewValue('')
@@ -1297,10 +1406,12 @@ function JobLogDescription() {
     // The entry date is the day the entry is made (the server sets it; shown here as it will be saved).
     setModalState({ ...emptyEntry, sNo: nextSerial, entryDate: todayYmd() }); setIsModalOpen(true)
     setActiveTab('details'); setInspectorChangesList([]); resetInspectorChangeForm()
+    setPausesList([]); resetPausePanel()
   }
   const openEditModal = entry => {
     setModalMode('edit'); setEditingId(entry.id)
     setActiveTab('details'); setInspectorChangesList(entry.inspectorChanges || []); resetInspectorChangeForm()
+    setPausesList(entry.pauses || []); resetPausePanel()
     const f = k => entry[k] || ''
     setModalState({
       sNo: f('sNo'), client: f('client'), workOrder: f('workOrder'),
@@ -1327,6 +1438,7 @@ function JobLogDescription() {
   const closeModal = () => {
     setIsModalOpen(false); setModalMode('add'); setEditingId(null); setModalState(emptyEntry)
     setActiveTab('details'); setInspectorChangesList([]); resetInspectorChangeForm()
+    setPausesList([]); resetPausePanel()
   }
   // A rating follows the NF rule (NF on one point is NF on all ten); every other field is just set.
   // A work order change takes its reference along (see JLR/workOrderRefs.js).
@@ -1587,6 +1699,71 @@ function JobLogDescription() {
       setInspectorChangesList(prev => prev.filter(c => c.id !== changeId))
       fetchEntries()
       showToast('Inspector change record deleted.', 'success')
+    } catch (err) {
+      showToast(`Delete failed: ${err.message}`, 'error')
+    }
+  }
+
+  // ── Pause / Resume ─────────────────────────────────────────
+  const pauseState = pauseStateOf(pausesList, localToday())
+  const canPause = canEdit('operations')
+  const openPausePanel = () => {
+    if (pausePanel) { resetPausePanel(); return }
+    setPauseError(''); setPauseReason('')
+    const today = localToday()
+    if (pauseState.current) {
+      const p = pauseState.current
+      setPauseFrom(p.pauseDate)
+      setPauseUntil(p.resumeDate || (today > p.pauseDate ? today : ymdAddDays(p.pauseDate, 1)))
+      setPausePanel('resume')
+    } else {
+      let from = today
+      if (modalState.startDate && from < modalState.startDate) from = modalState.startDate
+      if (modalState.endDate && from > modalState.endDate) from = modalState.endDate
+      setPauseFrom(from); setPauseUntil(''); setPausePanel('pause')
+    }
+  }
+  const pauseRequest = async (method, path, body) => {
+    const res = await fetch(`${API_ENDPOINTS.JOB_LOG}/${editingId}/pauses${path}?${actorQuery()}`, {
+      method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined,
+    })
+    const json = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(json.error || `Server error ${res.status}`)
+    return json.data
+  }
+  const submitPause = async () => {
+    setPauseError('')
+    if (pausePanel === 'pause') {
+      if (!pauseFrom) { setPauseError('Choose the first day the job is paused.'); return }
+      if (pauseUntil && pauseUntil <= pauseFrom) { setPauseError('The job must resume at least one day after it is paused.'); return }
+    } else if (!pauseUntil || pauseUntil <= pauseFrom) { setPauseError('Choose the day the job continues (after the pause date).'); return }
+    try {
+      setPauseSaving(true)
+      if (pausePanel === 'pause') {
+        const created = fromDBPause(await pauseRequest('POST', '', { pause_date: pauseFrom, resume_date: pauseUntil || null, reason: pauseReason.trim() || null }))
+        setPausesList(prev => [...prev, created].sort((a, b) => a.pauseDate.localeCompare(b.pauseDate)))
+        showToast(pauseUntil ? `Job paused ${formatDate(pauseFrom)} – resumes ${formatDate(pauseUntil)}.` : `Job paused from ${formatDate(pauseFrom)}.`, 'success')
+      } else {
+        const updated = fromDBPause(await pauseRequest('PUT', `/${pauseState.current.id}`, { resume_date: pauseUntil }))
+        setPausesList(prev => prev.map(p => p.id === updated.id ? updated : p))
+        showToast(`Job resumes on ${formatDate(pauseUntil)}.`, 'success')
+      }
+      resetPausePanel()
+      fetchEntries()
+    } catch (err) {
+      setPauseError(err.message)
+    } finally {
+      setPauseSaving(false)
+    }
+  }
+  const deletePause = async (p) => {
+    if (!window.confirm(`Delete this pause (${formatDate(p.pauseDate)}${p.resumeDate ? ' – ' + formatDate(p.resumeDate) : ''})?\n\nThose days will count as field days again.`)) return
+    try {
+      await pauseRequest('DELETE', `/${p.id}`)
+      setPausesList(prev => prev.filter(x => x.id !== p.id))
+      if (pausePanel) resetPausePanel()
+      fetchEntries()
+      showToast('Pause deleted.', 'success')
     } catch (err) {
       showToast(`Delete failed: ${err.message}`, 'error')
     }
@@ -2305,6 +2482,11 @@ function JobLogDescription() {
                         <td style={{ textAlign: 'center' }}><PaperworkBadge value={paperworkOf(entry)} /></td>
                         <td>
                           <StatusBadge value={shownStatus} />
+                          {pauseStateOf(entry.pauses, localToday()).now && (
+                            <div style={{ marginTop: 4 }}>
+                              <span className="jlr-paused-pill" title="The job is paused: no field attendance until it resumes"><span className="dot" />Paused</span>
+                            </div>
+                          )}
                           {deptGaps && deptGaps.length > 0 && shownStatus === 'Incomplete' && (
                             <div style={{ marginTop: 4, fontSize: 10.5, lineHeight: 1.3, color: '#c62828', whiteSpace: 'normal' }}>
                               <strong>{deptLabel} missing:</strong> {deptGaps.flatMap(g => g.fields).join(', ')}
@@ -2421,13 +2603,130 @@ function JobLogDescription() {
                   <h2 style={{ margin: 0, fontSize: 22 }}>
                     {modalMode === 'add' ? 'Add Job Log Entry' : 'Edit Job Log Entry'}
                   </h2>
-                  <p style={{ margin: 0, fontSize: 13, color: '#7a7a8c' }}>
+                  <p style={{ margin: 0, fontSize: 13, color: '#7a7a8c', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     {modalMode === 'add' ? 'Fill in the job details below.' : 'Update the entry information.'}
+                    {modalMode === 'edit' && pauseState.now && (
+                      <span className="jlr-paused-pill" key="now"><span className="dot" />
+                        Paused since {formatDate(pauseState.now.pauseDate)}{pauseState.now.resumeDate ? ` · resumes ${formatDate(pauseState.now.resumeDate)}` : ''}
+                      </span>
+                    )}
+                    {modalMode === 'edit' && !pauseState.now && pauseState.open && (
+                      <span className="jlr-paused-pill soon"><span className="dot" />Pauses from {formatDate(pauseState.open.pauseDate)}</span>
+                    )}
                   </p>
                 </div>
               </div>
-              <button className="close-modal-btn" onClick={closeModal} style={{ display: 'inline-flex', alignItems: 'center' }}><X size={18} /></button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                {modalMode === 'edit' && (
+                  <PauseResumeButton
+                    paused={!!pauseState.current}
+                    active={!!pausePanel}
+                    disabled={!canPause}
+                    title={!canPause ? 'Only Operations can pause or resume a job'
+                      : pauseState.current ? 'Resume the job: field attendance continues from the day you choose'
+                      : 'Pause the job for an off day: no field attendance on the paused days'}
+                    onClick={openPausePanel} />
+                )}
+                <button className="close-modal-btn" onClick={closeModal} style={{ display: 'inline-flex', alignItems: 'center' }}><X size={18} /></button>
+              </div>
             </div>
+
+            {modalMode === 'edit' && pausePanel && (() => {
+              const isPause = pausePanel === 'pause'
+              const accent = isPause ? '#f08a00' : '#1d9a5a'
+              const span = pauseFrom && pauseUntil && pauseUntil > pauseFrom ? ymdDiff(pauseFrom, pauseUntil) : null
+              const lastPaused = span ? ymdAddDays(pauseUntil, -1) : null
+              return (
+                <div className="jlr-pp-panel" key={pausePanel} style={{
+                  margin: '14px 24px 0', padding: '14px 16px', borderRadius: 14,
+                  border: `1px solid ${isPause ? '#ffdca8' : '#bfe9d1'}`,
+                  background: isPause ? 'linear-gradient(135deg,#fffaf2,#fff4e2)' : 'linear-gradient(135deg,#f2fff8,#e6faef)',
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+                    <span style={{ width: 26, height: 26, borderRadius: '50%', background: accent, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      {isPause ? <Pause size={13} strokeWidth={3} fill="currentColor" /> : <Play size={13} strokeWidth={3} fill="currentColor" style={{ marginLeft: 2 }} />}
+                    </span>
+                    <strong style={{ fontSize: 14, color: '#32323c' }}>{isPause ? 'Pause this job' : 'Resume this job'}</strong>
+                    <span style={{ fontSize: 12, color: '#7a7a8c' }}>
+                      {isPause ? 'e.g. a Saturday / Sunday or another off day at the site' : `Paused since ${formatDate(pauseFrom)}`}
+                    </span>
+                  </div>
+                  <div className="form-row" style={{ marginBottom: 0 }}>
+                    {isPause && (
+                      <label><span>Paused from *</span>
+                        <StyledDatePicker value={pauseFrom} min={modalState.startDate || undefined} max={modalState.endDate || undefined}
+                          placeholder="First day off" style={modalSelectStyle}
+                          onChange={v => { setPauseFrom(v); if (pauseUntil && v && pauseUntil <= v) setPauseUntil('') }} /></label>
+                    )}
+                    <label><span>{isPause ? 'Resumes on (if known)' : 'Resumes on *'}</span>
+                      <StyledDatePicker value={pauseUntil} min={pauseFrom ? ymdAddDays(pauseFrom, 1) : undefined}
+                        placeholder={isPause ? 'Leave empty: resume later' : 'Day the job continues'} style={modalSelectStyle}
+                        onChange={v => setPauseUntil(v)} /></label>
+                  </div>
+                  {isPause && (
+                    <div style={{ marginTop: 12 }}>
+                      <span style={{ fontSize: 12, fontWeight: 700, color: '#595966' }}>Reason</span>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '6px 0 8px' }}>
+                        {['Weekend off', 'Site closed', 'Client hold', 'Holiday', 'Weather'].map(r => (
+                          <button key={r} type="button" className={`jlr-pp-chip ${pauseReason === r ? 'on' : ''}`}
+                            onClick={() => setPauseReason(pauseReason === r ? '' : r)}>{r}</button>
+                        ))}
+                      </div>
+                      <input type="text" value={pauseReason} maxLength={500} placeholder="Or type a reason (optional)"
+                        onChange={e => setPauseReason(e.target.value)}
+                        style={{ width: '100%', boxSizing: 'border-box', height: 40, padding: '0 12px', borderRadius: 10, border: '1px solid #e0e0e6', background: '#fff', fontSize: 14, fontFamily: 'inherit', outline: 'none' }} />
+                    </div>
+                  )}
+                  <p style={{ margin: '12px 0 0', fontSize: 12.5, color: '#595966', fontWeight: 600 }}>
+                    {isPause
+                      ? (span
+                        ? `No field attendance from ${formatDate(pauseFrom)} to ${formatDate(lastPaused)} (${span} day${span === 1 ? '' : 's'}). Field days continue on ${formatDate(pauseUntil)}.`
+                        : pauseFrom ? `No field attendance from ${formatDate(pauseFrom)} until you resume the job.` : '')
+                      : (span
+                        ? `Paused days: ${formatDate(pauseFrom)} to ${formatDate(lastPaused)} (${span} day${span === 1 ? '' : 's'}). Field attendance continues from ${formatDate(pauseUntil)}.`
+                        : '')}
+                  </p>
+                  {pauseError && <p style={{ margin: '8px 0 0', color: '#d7263d', fontSize: 13, fontWeight: 600 }}>{pauseError}</p>}
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
+                    <button type="button" className="ghost-btn" onClick={resetPausePanel} disabled={pauseSaving}>Cancel</button>
+                    <button type="button" className="primary-btn" onClick={submitPause} disabled={pauseSaving}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: accent, borderColor: accent }}>
+                      {isPause ? <Pause size={14} strokeWidth={3} fill="currentColor" /> : <Play size={14} strokeWidth={3} fill="currentColor" />}
+                      {pauseSaving ? 'Saving…' : isPause ? 'Pause Job' : 'Resume Job'}
+                    </button>
+                  </div>
+                </div>
+              )
+            })()}
+
+            {modalMode === 'edit' && pausesList.length > 0 && (
+              <div style={{ margin: '12px 24px 0', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 11.5, fontWeight: 700, color: '#7a7a8c', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Pauses</span>
+                {pausesList.map(p => {
+                  const today = localToday()
+                  const live = p.pauseDate <= today && (!p.resumeDate || p.resumeDate > today)
+                  const ahead = p.pauseDate > today
+                  const tip = [p.reason, p.pausedBy && `Paused by ${p.pausedBy}`, p.resumedBy && p.resumeDate && `Resume set by ${p.resumedBy}`].filter(Boolean).join(' · ')
+                  return (
+                    <span key={p.id} className="jlr-pause-row" title={tip || undefined} style={{
+                      display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 6px 4px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+                      border: `1px solid ${live ? '#ffdca8' : '#e6e6ec'}`, background: live ? '#fff7e6' : ahead ? '#f7f7fa' : '#fff', color: live ? '#b26a00' : '#595966',
+                    }}>
+                      <Pause size={11} strokeWidth={3} fill="currentColor" />
+                      {formatDate(p.pauseDate)} → {p.resumeDate ? formatDate(p.resumeDate) : 'not resumed'}
+                      {pausedDaysText(p) && <span style={{ color: '#9a9aaa' }}>· {pausedDaysText(p)} off</span>}
+                      {p.reason && <span style={{ color: '#9a9aaa', maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>· {p.reason}</span>}
+                      {(isAdminContext || jlrPerms?.full) ? (
+                        <button type="button" onClick={() => deletePause(p)} title="Delete this pause"
+                          style={{ border: 'none', background: 'transparent', color: '#c62828', cursor: 'pointer', padding: '0 4px', display: 'inline-flex' }}>
+                          <X size={13} />
+                        </button>
+                      ) : <span style={{ width: 4 }} />}
+                    </span>
+                  )
+                })}
+              </div>
+            )}
 
             {modalMode === 'edit' && (
               <div style={{ display: 'flex', gap: 8, padding: '14px 24px 0' }}>
