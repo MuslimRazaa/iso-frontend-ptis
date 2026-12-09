@@ -52,6 +52,7 @@ const JLRHome = lazy(() => import('./JLR/pages/JLRHome'))
 const JLRBackups = lazy(() => import('./JLR/pages/JLRBackups'))
 const SafetyDocumentation = lazy(() => import('./JLR/pages/SafetyDocumentation'))
 const SafetyReportViewer = lazy(() => import('./JLR/pages/SafetyReportViewer'))
+const JourneyForms = lazy(() => import('./JLR/pages/JourneyForms'))
 const JLRAuditLog = lazy(() => import('./JLR/pages/JLRAuditLog'))
 
 // Admin - ISO Forms (standalone module, dynamic form builder)
@@ -283,6 +284,7 @@ function App() {
               <Route index element={<JLRHome />} />
               <Route path="entries" element={<JobLogDescription />} />
               <Route path="safety-documentation" element={<SafetyDocumentation />} />
+              <Route path="safety-documentation/journey-forms" element={<JourneyForms />} />
               <Route path="safety-documentation/:reportKey" element={<SafetyReportViewer />} />
               <Route path="backups" element={<JLRBackups />} />
               <Route path="audit-log" element={<JLRAuditLog />} />
@@ -293,6 +295,7 @@ function App() {
               <Route index element={<JLRHome />} />
               <Route path="entries" element={<JobLogDescription />} />
               <Route path="safety-documentation" element={<SafetyDocumentation />} />
+              <Route path="safety-documentation/journey-forms" element={<JourneyForms />} />
               <Route path="safety-documentation/:reportKey" element={<SafetyReportViewer />} />
             </Route>
 

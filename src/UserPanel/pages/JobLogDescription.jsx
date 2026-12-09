@@ -8,6 +8,7 @@ import MultiSelect from '../../components/MultiSelect'
 import SearchSelect from '../../components/SearchSelect'
 import WorkOrderTagInput from '../../components/WorkOrderTagInput'
 import WorkOrderCell from '../../components/WorkOrderCell'
+import JourneyFormModal from '../../JLR/journey/JourneyFormModal'
 import { tagsOf, parseRefs, joinRefs, refOf, syncWorkOrderRefs } from '../../JLR/workOrderRefs'
 import StyledDatePicker from '../../components/StyledDatePicker'
 import InfoTooltip from '../../components/InfoTooltip'
@@ -20,7 +21,7 @@ import { MdOutlineHealthAndSafety } from 'react-icons/md'
 import {
   Plus, RefreshCw, Upload, Trash2, Search, Calendar, AlertTriangle, X,
   ClipboardList, CheckCircle2, Clock, CircleDashed, Pencil, Download, FileSpreadsheet,
-  ChevronRight, ChevronDown, Users, MapPin, Building2, Send, Pause, Play
+  ChevronRight, ChevronDown, Users, MapPin, Building2, Send, Pause, Play, Truck
 } from 'lucide-react'
 import { formatDate } from '../../utils/dateFormat'
 import { RATING_ITEMS, RATING_COLS, RATING_CHOICES, feedbackPercent, ratingTone, percentTone, withRating } from '../../JLR/serviceRatings'
@@ -163,6 +164,8 @@ const fromDB = row => ({
   entryDate: row.entry_date ? row.entry_date.slice(0, 10) : '',
   vehicleUsed: row.vehicle_used || '',
   driver: row.driver || '',
+  // The entry has a Journey Management Form (added since they went live, JMPs 1–5) — worked out by the server.
+  journeyDue: Number(row.journey_due) === 1,
   days: row.days != null ? String(row.days) : '',
   calculatedDays: row.calculated_days != null ? String(row.calculated_days) : '',
   manPower: row.man_power != null ? String(row.man_power) : '',
@@ -290,6 +293,8 @@ const REGION_OPTIONS = ['South Region', 'North Region']
 
 // Reference — fixed dropdown choices; "Others" switches to a manual text box.
 const REFERENCE_OPTIONS = ['Via Email', 'Via Phone call', 'Via Whatsapp']
+// The Driver dropdown's last choice: a driver who is not an employee, his name typed in.
+const DRIVER_OTHERS = 'Others (enter manually)'
 
 // QHSE compliance dropdowns (Equip C/L, V. Log, REPT) — only these three values.
 const QHSE_OPTIONS = ['Yes', 'No', 'NA']
@@ -793,6 +798,8 @@ function JobLogDescription() {
   )
   const isAdminContext = !isUser   // shorthand for "no permission restrictions apply"
   const [isModalOpen, setIsModalOpen] = useState(false)
+  // The Journey Management Form open over the table (an entry id), for entries dated 1 July 2026 or later.
+  const [journeyEntryId, setJourneyEntryId] = useState(null)
   const [modalMode, setModalMode] = useState('add')
   const [modalState, setModalState] = useState(emptyEntry)
   const [editingId, setEditingId] = useState(null)
@@ -1353,8 +1360,15 @@ function JobLogDescription() {
     if (!isModalOpen) return
     const r = modalState.reference || ''
     setRefChoice(REFERENCE_OPTIONS.includes(r) ? r : (r ? 'Others' : ''))
+    setDriverOther(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isModalOpen, editingId])
+  // Driver: an employee from the list, or "Others" — a driver from outside, his name typed in. A name that is not one of
+  // the listed drivers reads as Others; picking Others before typing is remembered here.
+  const [driverOther, setDriverOther] = useState(false)
+  const driverNames = useMemo(() => drivers.map(d => d.name), [drivers])
+  const driverChoice = driverNames.includes(modalState.driver) ? modalState.driver
+    : ((modalState.driver || driverOther) ? DRIVER_OTHERS : '')
   // Back to a single work order, the one Reference field shows that work order's reference again.
   const manyWo = tagsOf(modalState.workOrder).length > 1
   useEffect(() => {
@@ -1596,6 +1610,8 @@ function JobLogDescription() {
 
   // ── Pause / Resume ─────────────────────────────────────────
   const pauseState = pauseStateOf(pausesList, localToday())
+  // Pause / Resume only on a job that is In Progress — not Completed, Incomplete or On Hold.
+  const canShowPause = modalMode === 'edit' && autoStatusOf(modalState) === 'In Progress'
   const canPause = canEdit('operations')
   const openPausePanel = () => {
     if (pausePanel) { resetPausePanel(); return }
@@ -2218,7 +2234,7 @@ function JobLogDescription() {
                   <th title="Report">REPT</th>
                   <th title="QHSE: date the work order papers were received">QHSE Receiving</th>
                   {RATING_ITEMS.map(i => (
-                    <th key={i.col} title={`Customer feedback: ${i.label} (QHSE rates it 5 best to 0)`} style={{ minWidth: 84, whiteSpace: 'normal', lineHeight: 1.25 }}>{i.name}</th>
+                    <th key={i.col} title={`Customer feedback: ${i.label} (QHSE rates it 5 best to 0)`} style={{ minWidth: 112, whiteSpace: 'normal', lineHeight: 1.25 }}>{i.name}</th>
                   ))}
                   <th title="The ten feedback ratings together as a percentage (NF points are left out); shown once all ten are answered" style={{ minWidth: 70 }}>Feedback %</th>
                   <th title="IT Department">I.T</th>
@@ -2231,7 +2247,7 @@ function JobLogDescription() {
                   <th>Status</th>
                   <th>Completion Date</th>
                   <th>Remarks</th>
-                  <th style={{ textAlign: 'center' }}>Actions</th>
+                  <th style={{ textAlign: 'left' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -2413,8 +2429,15 @@ function JobLogDescription() {
                             entry.remark, entry.remarks,
                           ].filter(Boolean).join('\n'))}
                         </td>
-                        <td className="all-records-cell-actions" style={{ textAlign: 'center' }}>
-                          <div className="all-records-actions" style={{ justifyContent: 'center' }}>
+                        <td className="all-records-cell-actions" style={{ textAlign: 'right' }}>
+                          {/* The buttons start from the right: Edit and Delete stay where they are in every row, and Journey (only
+                              some entries have a form) sits to the left of them, so it never moves the others. One line, no wrapping. */}
+                          <div className="all-records-actions" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
+                            {entry.journeyDue && (
+                              <button type="button" className="action-btn small" title="Journey Management Form"
+                                onClick={() => setJourneyEntryId(entry.id)}
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#fff7ed', color: '#c2410c', border: '1px solid #fed7aa' }}><Truck size={13} /> Journey</button>
+                            )}
                             {canAccessAnyJlr ? (
                               <button type="button" className="action-btn edit small"
                                 onClick={() => openEditModal(entry)} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Pencil size={13} /> Edit</button>
@@ -2476,6 +2499,13 @@ function JobLogDescription() {
       </div>
 
       {/* ══ MODAL ════════════════════════════════════════════ */}
+      {journeyEntryId && (
+        <JourneyFormModal
+          entryId={journeyEntryId}
+          canEdit={isAdminContext || !!(jlrPerms && (jlrPerms.full || jlrPerms.operations))}
+          onClose={() => setJourneyEntryId(null)} />
+      )}
+
       {isModalOpen && (
         <div className="modal-overlay">
           <div className="modal-content" style={{ maxWidth: 900 }}>
@@ -2507,7 +2537,7 @@ function JobLogDescription() {
                 </div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                {modalMode === 'edit' && (
+                {canShowPause && (
                   <PauseResumeButton
                     paused={!!pauseState.current}
                     active={!!pausePanel}
@@ -2521,7 +2551,7 @@ function JobLogDescription() {
               </div>
             </div>
 
-            {modalMode === 'edit' && pausePanel && (() => {
+            {canShowPause && pausePanel && (() => {
               const isPause = pausePanel === 'pause'
               const accent = isPause ? '#f08a00' : '#1d9a5a'
               const span = pauseFrom && pauseUntil && pauseUntil > pauseFrom ? ymdDiff(pauseFrom, pauseUntil) : null
@@ -2865,19 +2895,34 @@ function JobLogDescription() {
                     onChange={e => handleModalChange('vehicleUsed', e.target.value)} /></label>
                 <div className="field-col"><span>Driver</span>
                   {/* Employees whose driving licence is on file in the ERP (Employees → Driving License). */}
+                  {/* …or "Others": a driver from outside (no employee record), his name typed in. */}
                   <SearchSelect
-                    value={modalState.driver}
-                    options={Array.from(new Set([...drivers.map(d => d.name), ...(modalState.driver ? [modalState.driver] : [])]))}
+                    value={driverChoice}
+                    options={[...Array.from(new Set(drivers.map(d => d.name))), DRIVER_OTHERS]}
                     badges={driverBadges}
                     placeholder="— Select driver —"
                     searchPlaceholder="Search driver…"
                     disabled={!canEdit('operations')}
-                    onChange={val => handleModalChange('driver', val)} />
+                    onChange={val => {
+                      if (val === DRIVER_OTHERS) {
+                        setDriverOther(true)
+                        if (driverNames.includes(modalState.driver)) handleModalChange('driver', '')
+                      } else {
+                        setDriverOther(false)
+                        handleModalChange('driver', val)
+                      }
+                    }} />
                   {driverBadges[modalState.driver] && (
                     <span style={{ display: 'block', marginTop: 4, fontSize: 12, fontWeight: 600,
                       color: driverBadges[modalState.driver].tone === 'red' ? '#b91c1c' : '#b45309' }}>
                       {driverBadges[modalState.driver].tone === 'red' ? '● ' : ''}{driverBadges[modalState.driver].title}
                     </span>
+                  )}
+                  {driverChoice === DRIVER_OTHERS && (
+                    <input type="text" value={modalState.driver} placeholder="Type the driver's name…"
+                      style={{ marginTop: 6 }}
+                      disabled={!canEdit('operations')}
+                      onChange={e => handleModalChange('driver', e.target.value)} />
                   )}
                 </div>
                 <label><span>Days (auto)</span>
