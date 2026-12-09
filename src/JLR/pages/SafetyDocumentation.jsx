@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { MdOutlineHealthAndSafety } from 'react-icons/md'
-import { BsClockHistory, BsGeoAlt, BsClipboardCheck, BsFileEarmarkText } from 'react-icons/bs'
+import { BsClockHistory, BsGeoAlt, BsClipboardCheck, BsFileEarmarkText, BsTruck } from 'react-icons/bs'
 import { API_ENDPOINTS } from '../../config/api'
 import IncidentFreeDays from './IncidentFreeDays'
 
@@ -95,6 +95,36 @@ export default function SafetyDocumentation() {
             </Link>
           )
         })}
+      </div>
+
+      {/* Forms: one per Job Log entry (not a report of a period) */}
+      <div>
+        <p style={{ margin: '0 0 6px', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.15em', color: SUBTLE }}>Forms</p>
+        <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: INK }}>Safety forms</h2>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: 16 }}>
+        <Link
+          to={`${base}/safety-documentation/journey-forms`}
+          title="Open the Journey Management Forms"
+          style={{
+            display: 'flex', flexDirection: 'column', textDecoration: 'none', color: 'inherit', background: '#fff', border: `1px solid ${BORDER}`,
+            borderRadius: 18, padding: '24px 26px', boxShadow: '0 2px 8px rgba(0,0,0,0.04)', transition: 'all 0.22s ease',
+          }}
+          onMouseEnter={e => { e.currentTarget.style.borderColor = 'rgba(215,38,61,0.35)'; e.currentTarget.style.boxShadow = '0 10px 30px rgba(0,0,0,0.09)'; e.currentTarget.style.transform = 'translateY(-3px)' }}
+          onMouseLeave={e => { e.currentTarget.style.borderColor = BORDER; e.currentTarget.style.boxShadow = '0 2px 8px rgba(0,0,0,0.04)'; e.currentTarget.style.transform = '' }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+            <div style={{ width: 46, height: 46, borderRadius: 13, background: TILE_BG, color: BRAND, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22 }}>
+              <BsTruck />
+            </div>
+            <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: BRAND, background: 'rgba(215,38,61,0.08)', padding: '3px 10px', borderRadius: 999 }}>
+              FM-017-06
+            </span>
+          </div>
+          <h3 style={{ margin: '0 0 8px', fontSize: 16, fontWeight: 700, color: INK }}>Journey Management Form</h3>
+          <p style={{ margin: 0, fontSize: 13, color: MUTED, lineHeight: 1.65 }}>One for every Job Log entry with a JMPs of 1 to 5, filled from the entry and the employee records. Complete the rest and download it as a PDF.</p>
+          <span style={{ display: 'inline-block', marginTop: 'auto', paddingTop: 14, fontSize: 12.5, fontWeight: 700, color: BRAND }}>Open forms →</span>
+        </Link>
       </div>
     </div>
   )
