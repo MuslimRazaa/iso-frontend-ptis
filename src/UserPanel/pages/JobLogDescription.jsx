@@ -269,6 +269,149 @@ const toDB = data => ({
 /* Locations: the list is managed in the ERP (Inspection → Add Location) and
    read from job_log_locations (GET /api/job-log/locations); this page no
    longer carries its own names or adds new ones. */
+const emptyEntry = {
+  sNo: '', client: '', workOrder: '', inspectorName: '', inspectorTeam: '',
+  reference: '', workOrderRefs: {}, location: '', natureOfJob: '', startDate: '', endDate: '',
+  entryDate: '', vehicleUsed: '', driver: '', days: '', calculatedDays: '', manPower: '',
+  manHours: '', drivenKm: '', jmps: '', tra: '', equipCL: '', vLog: '', tbt: '',
+  status: '', completionDate: '', rept: '', exp: '', accounts: '', it: '',
+  submissionDate: '', invoiceSubmissionDate: '', qhseReceivingDate: '', inventoryReceivingDate: '', accountsReceivingDate: '', itReceivingDate: '',
+  source: '', remark: '', remarks: '',
+  remarkOperations: '', remarkQhse: '', remarkInventory: '', remarkAccounts: '', remarkIt: '',
+  stockRequisition: '', goodsIssueNote: '', consumption: '', gatePass: '',
+  ...Object.fromEntries(RATING_COLS.map(col => [col, ''])),
+  // Which rules the entry follows (see isLegacy) and the status it had when opened, so the On Hold
+  // switch can give an older entry its own status back.
+  statusRules: 2, origStatus: ''
+}
+
+// Region (stored in the `source` column) — fixed dropdown choices.
+const REGION_OPTIONS = ['South Region', 'North Region']
+
+// Reference — fixed dropdown choices; "Others" switches to a manual text box.
+const REFERENCE_OPTIONS = ['Via Email', 'Via Phone call', 'Via Whatsapp']
+
+// QHSE compliance dropdowns (Equip C/L, V. Log, REPT) — only these three values.
+const QHSE_OPTIONS = ['Yes', 'No', 'NA']
+const JMP_OPTIONS = ['1', '2', '3', '4', '5', 'NA']
+const ROW_TONES = {
+  'in progress': { edge: '#f5c518', tint: '#fffbe3' },
+  incomplete: { edge: '#e5646f', tint: '#fff0f1' },
+}
+// The status is worked out by itself from the dates and what each department has filled;
+// someone in Operations can still pick a different one, which then stays.
+// The same rule the server uses (utils/jlrStatus.js), so the form can show the
+// status the entry will get while it is still being filled in.
+const REQUIRED_KEYS = ['entryDate', 'client', 'workOrder', 'inspectorName', 'inspectorTeam', 'reference', 'location', 'natureOfJob', 'startDate', 'endDate', 'vehicleUsed', 'days', 'calculatedDays', 'manPower', 'manHours', 'drivenKm', 'jmps', 'source', 'tra', 'equipCL', 'vLog', 'tbt', 'rept', 'submissionDate', 'exp', 'accounts', 'it', 'stockRequisition', 'goodsIssueNote', 'consumption', 'gatePass']
+// Entries made before the status was worked out by itself (statusRules 1) keep the rules they were
+// made under: the departments' own 11 fields, and a status someone chose by hand stands.
+const REQUIRED_KEYS_V1 = ['tra', 'equipCL', 'vLog', 'tbt', 'rept', 'accounts', 'it', 'stockRequisition', 'goodsIssueNote', 'consumption', 'gatePass']
+const LEGACY_STATUSES = ['In Progress', 'Incomplete', 'Completed']
+const isLegacy = (e) => Number(e && e.statusRules) === 1
+// An entry made on or after this day is also judged on its departments' Receiving Dates; older ones are not
+// (the same day as RECEIVING_FROM_YMD in the server's utils/jlrStatus.js).
+const RECEIVING_FROM_YMD = '2026-12-02'
+const RECEIVING_KEYS = ['invoiceSubmissionDate', 'qhseReceivingDate', 'inventoryReceivingDate', 'accountsReceivingDate', 'itReceivingDate']
+const needsReceiving = (e) => String((e && e.entryDate) || '').slice(0, 10) >= RECEIVING_FROM_YMD
+const keysFor = (e) => (isLegacy(e) ? REQUIRED_KEYS_V1 : needsReceiving(e) ? [...REQUIRED_KEYS, ...RECEIVING_KEYS] : REQUIRED_KEYS)
+const todayYmd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+const autoStatusOf = (e) => {
+  if (String(e.status || '').trim().toLowerCase() === 'on hold') return 'On Hold'
+  if (isLegacy(e) && LEGACY_STATUSES.includes(e.status)) return e.status
+  const end = String(e.endDate || '').slice(0, 10)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(end) || end >= todayYmd()) return 'In Progress'
+  // The long dash "—" is an empty cell, a typed "-" is an answer (see utils/jlrStatus.js).
+  return keysFor(e).some(k => /^[–—]*$/.test(String(e[k] ?? '').trim())) ? 'Incomplete' : 'Completed'
+}
+
+// Paperwork (WOL): where a finished job's papers are — In Field, At Office or Submitted to Client, and blank while
+// the job is still running, has no end date, or was made before 1 July 2026. The server works it out (see
+// wolSql in utils/jlrSql.js) and sends it with every row, so the badge, the stat cards and the filter always
+// say the same thing. From 4 Dec 2026 an entry that is added or saved goes At Office once its Operations
+// Submission is entered and Submitted to Client once its Invoice Submission is; an entry nobody has saved
+// since keeps the rules it had, which ignore both dates.
+const paperworkOf = (e) => (e && e.wol) || ''
+const PAPERWORK_TONES = {
+  'In Field': { bg: '#fff7e6', color: '#b54708', border: '#ffe0b2' },
+  'At Office': { bg: '#e3f4f7', color: '#0e7490', border: '#b3dde6' },
+  'Submitted to Client': { bg: '#eeedfd', color: '#4338ca', border: '#c7c3f5' },
+}
+const PaperworkBadge = ({ value }) => {
+  const t = PAPERWORK_TONES[value]
+  if (!t) return <span style={{ color: '#c0c0cc' }}>—</span>
+  return (
+    <span title={value === 'In Field' ? 'The job has ended and no department has filled in its part yet' : value === 'Submitted to Client' ? 'Submitted to the client: Accounts has entered the Invoice Submission date' : 'A department has started on this work order, so it has reached the office'}
+      style={{ display: 'inline-block', padding: '3px 10px', borderRadius: 999, fontSize: 11.5, fontWeight: 700, whiteSpace: 'nowrap', background: t.bg, color: t.color, border: '1px solid ' + t.border }}>
+      {value}
+    </span>
+  )
+}
+
+// QHSE's service ratings: a 0–5 number in the colour of how good it is, and the ten together as a percentage.
+// The references the form starts with for an existing entry: its own, or (an entry made before each work order had one)
+// its one shared reference on every work order, so nothing it showed is lost.
+const editRefs = (e) => {
+  const tags = tagsOf(e.workOrder)
+  if (tags.length < 2) return {}
+  const own = e.workOrderRefs || {}
+  if (Object.keys(own).length) return own
+  return e.reference ? Object.fromEntries(tags.map(t => [t, e.reference])) : {}
+}
+
+// One Reference choice (the fixed options, or "Others" with its own text) — the form has one per work order.
+function ReferenceInput({ value, onChange, disabled, selectStyle }) {
+  const [others, setOthers] = useState(false)
+  const choice = REFERENCE_OPTIONS.includes(value) ? value : ((value || others) ? 'Others' : '')
+  return (
+    <>
+      <StyledSelect
+        value={choice}
+        disabled={disabled}
+        options={REFERENCE_OPTIONS}
+        extraOptions={[{ value: 'Others', label: 'Others (enter manually)' }]}
+        emptyOptionLabel="— Select —"
+        style={selectStyle}
+        onChange={v => {
+          if (v === 'Others') { setOthers(true); if (REFERENCE_OPTIONS.includes(value)) onChange('') } else { setOthers(false); onChange(v) }
+        }} />
+      {choice === 'Others' && (
+        <input type="text" value={value} placeholder="Enter reference…" style={{ marginTop: 6 }}
+          disabled={disabled} onChange={e => onChange(e.target.value)} />
+      )}
+    </>
+  )
+}
+
+const RatingBadge = ({ value }) => {
+  if (value === '' || value === null || value === undefined) return <span style={{ color: '#c0c0cc' }}>—</span>
+  const t = ratingTone(value)
+  return <span style={{ display: 'inline-block', minWidth: 22, padding: '2px 7px', borderRadius: 6, fontSize: 12.5, fontWeight: 800, background: t.bg, color: t.color, border: '1px solid ' + t.border }}>{value}</span>
+}
+const PercentBadge = ({ value }) => {
+  if (value === null || value === undefined) return <span style={{ color: '#c0c0cc' }}>—</span>
+  const t = percentTone(value)
+  return <span title={value === 'NF' ? 'The customer did not fill the form in: all ten points are NF (not filled)' : undefined} style={{ display: 'inline-block', padding: '2px 9px', borderRadius: 999, fontSize: 12, fontWeight: 800, background: t.bg, color: t.color, border: '1px solid ' + t.border }}>{value === 'NF' ? 'NF' : `${value}%`}</span>
+}
+
+// What an Incomplete entry is still missing, by the department that has to fill it in:
+// [{ dept: 'QHSE', fields: ['TRA', 'V. Log'] }, …] — empty when nothing is missing.
+const REQUIRED_LABELS = {
+  entryDate: 'Entry Date', client: 'Client', workOrder: 'Work Order', inspectorName: 'Inspector Name', inspectorTeam: 'Inspector Team',
+  reference: 'Reference', location: 'Location', natureOfJob: 'Nature of Job', startDate: 'Job Start', endDate: 'Job End',
+  vehicleUsed: 'Vehicle Plate No.', days: 'Days', calculatedDays: 'Calculated Days', manPower: 'Man Power', manHours: 'Man Hrs',
+  drivenKm: 'Driven Km', jmps: 'JMPs', source: 'Region',
+  tra: 'TRA', equipCL: 'Equip C/L', vLog: 'V. Log', tbt: 'TBT', rept: 'REPT', submissionDate: 'Operations Submission', invoiceSubmissionDate: 'Invoice Submission', exp: 'EXP (Expenses)', accounts: 'Accounts', it: 'IT',
+  stockRequisition: 'Stock Requisition', goodsIssueNote: 'Goods Issue Note', consumption: 'Consumption', gatePass: 'Gate Pass',
+  qhseReceivingDate: 'Receiving Date', inventoryReceivingDate: 'Receiving Date', accountsReceivingDate: 'Receiving Date', itReceivingDate: 'Receiving Date',
+}
+const DEPT_ORDER = [['operations', 'Operations'], ['qhse', 'QHSE'], ['accounts', 'Finance'], ['it', 'IT'], ['inventory', 'Inventory']]
+
+// The Operations fields the form marks with *, which an entry cannot be saved without.
+// (The Entry Date is not here: it is set when the entry is made, and only an admin types one — see handleSubmit.)
+const OPERATIONS_REQUIRED = [
+  ['client', 'Client'], ['workOrder', 'Work Order'], ['inspectorName', 'Inspector Name'],
+  ['location', 'Location'], ['natureOfJob', 'Nature of Job'], ['startDate', 'Job Start'], ['source', 'Region'],
+]
 const missingByDept = (e) => {
   const missing = keysFor(e).filter(k => /^[–—]*$/.test(String(e[k] ?? '').trim()))
   return DEPT_ORDER
@@ -881,7 +1024,7 @@ function JobLogDescription() {
   const [jlLocations, setJlLocations] = useState([])  // [{ id, name }]
   const [jlInspectors, setJlInspectors] = useState([])// [{ id, name }]
   const [jlTeams, setJlTeams] = useState([])          // [{ id, name }]
-  const [drivers, setDrivers] = useState([])          // [{ id, name }] employees with a driving licence
+  const [drivers, setDrivers] = useState([])          // [{ id, name, licenseExpiry }] employees with a driving licence
 
   const fetchList = useCallback(async (path, setter) => {
     try {
@@ -896,6 +1039,21 @@ function JobLogDescription() {
   const fetchInspectors  = useCallback(() => fetchList('inspectors', setJlInspectors),[fetchList])
   const fetchTeams       = useCallback(() => fetchList('teams',      setJlTeams),     [fetchList])
   const fetchDrivers     = useCallback(() => fetchList('drivers',    setDrivers),     [fetchList])
+  // Driving licence expiry from the ERP (Employees → Driving License Expiry): red once
+  // it has passed, amber in the last 30 days — beside the name in the Driver dropdown.
+  const driverBadges = useMemo(() => {
+    const d = new Date()
+    const todayYmd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    const out = {}
+    for (const dr of drivers) {
+      const ex = dr.licenseExpiry ? String(dr.licenseExpiry).slice(0, 10) : ''
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(ex)) continue
+      const days = Math.round((new Date(`${ex}T00:00:00`) - new Date(`${todayYmd}T00:00:00`)) / 86400000)
+      if (days < 0) out[dr.name] = { tone: 'red', text: 'Licence expired', title: `Driving licence expired on ${ex}` }
+      else if (days <= 30) out[dr.name] = { tone: 'amber', text: days === 0 ? 'Expires today' : `Expires in ${days}d`, title: `Driving licence expires ${days === 0 ? 'today' : `in ${days} day${days === 1 ? '' : 's'}`} (${ex})` }
+    }
+    return out
+  }, [drivers])
 
   useEffect(() => { fetchCustomers(); fetchJlLocations(); fetchInspectors(); fetchTeams(); fetchDrivers() },
     [fetchCustomers, fetchJlLocations, fetchInspectors, fetchTeams, fetchDrivers])
@@ -2710,10 +2868,17 @@ function JobLogDescription() {
                   <SearchSelect
                     value={modalState.driver}
                     options={Array.from(new Set([...drivers.map(d => d.name), ...(modalState.driver ? [modalState.driver] : [])]))}
+                    badges={driverBadges}
                     placeholder="— Select driver —"
                     searchPlaceholder="Search driver…"
                     disabled={!canEdit('operations')}
                     onChange={val => handleModalChange('driver', val)} />
+                  {driverBadges[modalState.driver] && (
+                    <span style={{ display: 'block', marginTop: 4, fontSize: 12, fontWeight: 600,
+                      color: driverBadges[modalState.driver].tone === 'red' ? '#b91c1c' : '#b45309' }}>
+                      {driverBadges[modalState.driver].tone === 'red' ? '● ' : ''}{driverBadges[modalState.driver].title}
+                    </span>
+                  )}
                 </div>
                 <label><span>Days (auto)</span>
                   <input type="number" readOnly
