@@ -270,8 +270,10 @@ const toDB = data => ({
 })
 
 /* Locations: the list is managed in the ERP (Inspection → Add Location) and
-   read from job_log_locations (GET /api/job-log/locations); this page no
-   longer carries its own names or adds new ones. */
+   read from job_log_locations (GET /api/job-log/locations), which also sends each
+   "Location | Sub Location" pair from the ERP's Sub Locations register — one
+   dropdown, and the job saves whichever is picked. This page no longer carries
+   its own names or adds new ones. */
 const emptyEntry = {
   sNo: '', client: '', workOrder: '', inspectorName: '', inspectorTeam: '',
   reference: '', workOrderRefs: {}, location: '', natureOfJob: '', startDate: '', endDate: '',
@@ -2869,8 +2871,8 @@ function JobLogDescription() {
                           ...jlLocations.map(l => l.name),
                           ...(modalState.location ? [modalState.location] : []),
                         ])).sort((a, b) => String(a).localeCompare(String(b)))}
-                        placeholder="— Select location —"
-                        searchPlaceholder="Search location…"
+                        placeholder="— Select location | sub-location —"
+                        searchPlaceholder="Search location or sub-location…"
                         disabled={!canEdit('operations')}
                         onChange={val => handleModalChange('location', val)} />
                     </div>
