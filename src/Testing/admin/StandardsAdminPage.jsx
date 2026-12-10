@@ -410,7 +410,7 @@ const StandardsAdminPage = ({ onBack, showToast, onSaved }) => {
         style={{ display: 'none' }} 
       />
       
-      <div style={{ maxWidth: '1400px', margin: '0 auto', padding: isMobile ? '0 6px' : 0 }}>
+      <div style={{ width: '100%', padding: isMobile ? '0 6px' : 0 }}>
         {/* Search/Filter Card */}
         <article className="panel" style={{ marginBottom: '25px', padding: 0, overflow: 'hidden' }}>
           {/* Header */}

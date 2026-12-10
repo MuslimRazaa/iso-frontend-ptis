@@ -320,7 +320,11 @@ const isLegacy = (e) => Number(e && e.statusRules) === 1
 const RECEIVING_FROM_YMD = '2026-12-02'
 const RECEIVING_KEYS = ['invoiceSubmissionDate', 'qhseReceivingDate', 'inventoryReceivingDate', 'accountsReceivingDate', 'itReceivingDate']
 const needsReceiving = (e) => String((e && e.entryDate) || '').slice(0, 10) >= RECEIVING_FROM_YMD
-const keysFor = (e) => (isLegacy(e) ? REQUIRED_KEYS_V1 : needsReceiving(e) ? [...REQUIRED_KEYS, ...RECEIVING_KEYS] : REQUIRED_KEYS)
+// The Driver is judged only on entries made on or after this day (DRIVER_FROM_YMD in utils/jlrStatus.js).
+const DRIVER_FROM_YMD = '2026-12-09'
+const needsDriver = (e) => String((e && e.entryDate) || '').slice(0, 10) >= DRIVER_FROM_YMD
+const keysFor = (e) => (isLegacy(e) ? REQUIRED_KEYS_V1
+  : [...REQUIRED_KEYS, ...(needsReceiving(e) ? RECEIVING_KEYS : []), ...(needsDriver(e) ? ['driver'] : [])])
 const todayYmd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const autoStatusOf = (e) => {
   if (String(e.status || '').trim().toLowerCase() === 'on hold') return 'On Hold'
@@ -405,7 +409,7 @@ const PercentBadge = ({ value }) => {
 const REQUIRED_LABELS = {
   entryDate: 'Entry Date', client: 'Client', workOrder: 'Work Order', inspectorName: 'Inspector Name', inspectorTeam: 'Inspector Team',
   reference: 'Reference', location: 'Location', natureOfJob: 'Nature of Job', startDate: 'Job Start', endDate: 'Job End',
-  vehicleUsed: 'Vehicle Plate No.', days: 'Days', calculatedDays: 'Calculated Days', manPower: 'Man Power', manHours: 'Man Hrs',
+  vehicleUsed: 'Vehicle Plate No.', driver: 'Driver', days: 'Days', calculatedDays: 'Calculated Days', manPower: 'Man Power', manHours: 'Man Hrs',
   drivenKm: 'Driven Km', jmps: 'JMPs', source: 'Region',
   tra: 'TRA', equipCL: 'Equip C/L', vLog: 'V. Log', tbt: 'TBT', rept: 'REPT', submissionDate: 'Operations Submission', invoiceSubmissionDate: 'Invoice Submission', exp: 'EXP (Expenses)', accounts: 'Accounts', it: 'IT',
   stockRequisition: 'Stock Requisition', goodsIssueNote: 'Goods Issue Note', consumption: 'Consumption', gatePass: 'Gate Pass',

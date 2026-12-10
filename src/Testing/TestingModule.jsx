@@ -54,6 +54,7 @@ import { BsClipboardData, BsPencilSquare, BsPersonBadge, BsJournalCheck, BsCalen
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, AreaChart, Area } from 'recharts';
 import StandardsAdminPage from './admin/StandardsAdminPage';
 import QuestionsAdminPage from './admin/QuestionsAdminPage';
+import StandardsProgressPage from './admin/StandardsProgressPage';
 import ptisLogo from './assets/ptisLogo.png';
 import './LoginPage.css';
 import { showToast as showSiteToast } from '../components/Toast';
@@ -523,7 +524,7 @@ const TestingModule = () => {
   // opens straight on that tab.
   const [adminActiveTab, setAdminActiveTab] = useState(() => {
     const tab = new URLSearchParams(window.location.search).get('tab');
-    return ['dashboard', 'results', 'standards', 'questions', 'certificates', 'employees', 'practical', 'auditlog'].includes(tab) ? tab : 'dashboard';
+    return ['dashboard', 'results', 'standards', 'questions', 'certificates', 'employees', 'practical', 'progress', 'auditlog'].includes(tab) ? tab : 'dashboard';
   }); // 'dashboard', 'results', 'standards', 'questions', 'employees'
   // Audit Log's Export PDF/Excel buttons live in the page's own header (next
   // to the title) rather than in their own row inside AuditLogView, so they
@@ -3083,6 +3084,7 @@ const TestingModule = () => {
       results: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm-1 2 5 5h-5V4zM8 18v-2h8v2H8zm0-4v-2h8v2H8zm0-4V8h5v2H8z",
       practical: "M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2c0-1.1-.9-2-2-2s-2 .9-2 2zm3-1c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm-1 9-2.5-2.5 1-1 1.5 1.5 3-3 1 1-4 4z",
       standards: "M5 6h14v2H5zm0 5h14v2H5zm0 5h9v2H5z",
+      progress: "M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z",
       questions: "M12 3a9 9 0 1 0 9 9 9 9 0 0 0-9-9zm0 13h-2v-2h2zm1.94-5.06-.99.95A3 3 0 0 0 12 14h-2v-.38a4.64 4.64 0 0 1 1.31-3.31l1.12-1.16A1.31 1.31 0 0 0 11.83 7 1.51 1.51 0 0 0 10 8.5H8a3.5 3.5 0 0 1 6.75-1.31 3 3 0 0 1-.81 3.75z",
       certificates: "M12 2 9.5 7 4 7.5 8 11l-1 5 5-2.5 5 2.5-1-5 4-3.5-5.5-.5z",
       auditlog: "M9 12h6v2H9v-2zm0-4h6v2H9V8zm0 8h4v2H9v-2zM7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm0 2v16h10V4H7z",
@@ -3105,6 +3107,9 @@ const TestingModule = () => {
       { id: 'standards', label: 'Standards', children: [
         { label: 'Add New Standard', action: () => goTo('standards', 'standards-add-btn') },
         { label: 'View Standards', action: () => goTo('standards') },
+      ]},
+      { id: 'progress', label: 'Standards Progress', children: [
+        { label: 'View Progress', action: () => goTo('progress') },
       ]},
       { id: 'questions', label: 'Questions', children: [
         { label: 'Add New Question', action: () => goTo('questions', 'questions-add-btn') },
@@ -4218,6 +4223,7 @@ const TestingModule = () => {
                 {adminActiveTab === 'dashboard' && <>Dashboard <span>Overview</span></>}
                 {adminActiveTab === 'results' && <>Test Results <span>Management</span></>}
                 {adminActiveTab === 'standards' && <>Standards <span>Management</span></>}
+                {adminActiveTab === 'progress' && <>Standards <span>Progress</span></>}
                 {adminActiveTab === 'questions' && <>Questions <span>Management</span></>}
                 {adminActiveTab === 'certificates' && <>Certificate <span>Management</span></>}
                 {adminActiveTab === 'employees' && <>Employee <span>Management</span></>}
@@ -4279,7 +4285,7 @@ const TestingModule = () => {
                   </button>
                 </>
               )}
-              {!(adminActiveTab === 'dashboard' || adminActiveTab === 'certificates' || adminActiveTab === 'auditlog') && (
+              {!(adminActiveTab === 'dashboard' || adminActiveTab === 'certificates' || adminActiveTab === 'auditlog' || adminActiveTab === 'progress') && (
                 <button
                   style={{
                     display: 'flex',
@@ -5698,6 +5704,11 @@ const TestingModule = () => {
               <StandardsAdminPage onBack={() => setAdminActiveTab('dashboard')} showToast={showToast} onSaved={loadStandards} />
             )}
 
+            {/* Standards Progress Tab */}
+            {adminActiveTab === 'progress' && (
+              <StandardsProgressPage showToast={showToast} />
+            )}
+
             {/* Questions Tab */}
             {adminActiveTab === 'questions' && (
               <QuestionsAdminPage onBack={() => setAdminActiveTab('dashboard')} showToast={showToast} />
@@ -6220,6 +6231,8 @@ const TestingModule = () => {
     const practicalTabStyle = (isActive) => ({
       padding: '10px 18px',
       borderRadius: '28px',
+      fontFamily: 'inherit',
+      fontSize: 'inherit',
       border: isActive ? '2px solid #d7263d' : `2px solid ${practicalTabBorder}`,
       background: isActive
         ? 'linear-gradient(120deg, #b91c3c, #d7263d)'
