@@ -28,7 +28,7 @@ export const parseTestDate = (value) => {
 // The standard's name without its General / Specific / Practical tag, so the pair
 // of tests a certificate is issued from share one key (the same rule the
 // certificate itself uses to pair them).
-const baseOf = (standard) => text(standard)
+export const baseOf = (standard) => text(standard)
   .replace(/\(\s*(general|specific|practical)\s*\)/ig, '')
   .replace(/\s+(general|specific|practical)\b/ig, '')
   .replace(/[_-]+/g, ' ')
