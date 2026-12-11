@@ -28,6 +28,8 @@ import '../PTIS_App.css';
 const PAGE_SIZE = 25;
 
 const norm = (s) => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+// Operation / Operations department staff, except drivers (whoever's designation says driver).
+const isTracked = (e) => /^operations?$/i.test(String(e.Department || '').trim()) && !/driver/i.test(String(e.Designation || ''));
 const isPass = (s) => norm(s) === 'pass';
 
 // "DD-MM-YYYY hh:mm:ss AM/PM" (Asia/Karachi) → a number to sort by.
@@ -108,7 +110,7 @@ const StandardsProgressPage = ({ showToast }) => {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
 
-  const [view, setView] = useState('employee');            // 'employee' | 'standard'
+  const [view, setView] = useState('employee');            // 'employee' | 'standard' | 'untested'
   const [search, setSearch] = useState('');
   const [empFilter, setEmpFilter] = useState('all');       // all | notPassed | expired | allPassed | none
   const [page, setPage] = useState(1);
@@ -185,8 +187,8 @@ const StandardsProgressPage = ({ showToast }) => {
     const listed = standards.filter((s) => s.listed);
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    // Only the Operation department's employees are tracked here, and only once they have a test result.
-    const operationsIds = new Set(employees.filter((e) => /^operations?$/i.test(String(e.Department || '').trim())).map((e) => String(e.ID ?? '').trim()));
+    // Only the Operation department's staff are tracked here — drivers left out — and only once they have a test result.
+    const operationsIds = new Set(employees.filter(isTracked).map((e) => String(e.ID ?? '').trim()));
     return [...byId.values()].filter((p) => operationsIds.has(p.id) && p.recs.size > 0).map((p) => {
       // Validity, as the Certificates tab has it: a General + Specific pair, both passed, dated from the latest General pass.
       const pairs = new Map();
@@ -226,6 +228,17 @@ const StandardsProgressPage = ({ showToast }) => {
     }).sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id));
   }, [employees, results, standards]);
 
+  const q = norm(search);
+  // The same staff who have not taken a single test (the "Not Attempted" tab).
+  const untested = useMemo(() => {
+    const tested = new Set(results.filter((r) => norm(r.STANDARD)).map((r) => String(r.ID ?? '').trim()));
+    return employees.filter(isTracked)
+      .map((e) => ({ id: String(e.ID ?? '').trim(), name: String(e.Name || '').trim(), designation: String(e.Designation || '').trim() }))
+      .filter((e) => e.id && !tested.has(e.id))
+      .sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id));
+  }, [employees, results]);
+  const filteredUntested = useMemo(() => untested.filter((e) => !q || norm(e.name).includes(q) || norm(e.id).includes(q)), [untested, q]);
+
   const totals = useMemo(() => ({
     people: people.length,
     withNotPassed: people.filter((p) => p.notPassed.length).length,
@@ -234,7 +247,6 @@ const StandardsProgressPage = ({ showToast }) => {
     none: people.filter((p) => p.attempted === 0).length,
   }), [people]);
 
-  const q = norm(search);
   const filteredPeople = useMemo(() => people.filter((p) => {
     if (q && !norm(p.name).includes(q) && !norm(p.id).includes(q)) return false;
     if (empFilter === 'notPassed') return p.notPassed.length > 0;
@@ -287,8 +299,10 @@ const StandardsProgressPage = ({ showToast }) => {
   const downloadEmployee = (p) => downloadPdf(`emp:${p.id}`, { view: 'employee', id: p.id }, `Standards Progress - ${p.name || p.id}`);
   const downloadView = () => (view === 'employee'
     ? downloadPdf('view', { view: 'employees', filter: empFilter, search }, 'Standards Progress - All Employees')
-    : downloadPdf('view', { view: 'standard', standard: stdName, status: stdFilter, search }, `Standards Progress - ${stdName}`));
-  const canDownloadView = !loading && !failed && (view === 'employee' || Boolean(stdKey));
+    : view === 'untested'
+      ? downloadPdf('view', { view: 'untested', search }, 'Standards Progress - Never Given Test')
+      : downloadPdf('view', { view: 'standard', standard: stdName, status: stdFilter, search }, `Standards Progress - ${stdName}`));
+  const canDownloadView = !loading && !failed && (view !== 'standard' || Boolean(stdKey));
 
   // An open details row closes on a click anywhere outside the table.
   useEffect(() => {
@@ -299,7 +313,7 @@ const StandardsProgressPage = ({ showToast }) => {
   }, [openId]);
 
   useEffect(() => { setPage(1); }, [search, empFilter, view, stdKey, stdFilter]);
-  const rows = view === 'employee' ? filteredPeople : stdRows;
+  const rows = view === 'employee' ? filteredPeople : view === 'untested' ? filteredUntested : stdRows;
   const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const pageRows = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   useEffect(() => { if (page > totalPages) setPage(totalPages); }, [page, totalPages]);
@@ -373,6 +387,7 @@ const StandardsProgressPage = ({ showToast }) => {
 
   const emptyText = loading ? 'Loading…' : failed ? 'Could not load the data. Please refresh.'
     : view === 'standard' && !stdKey ? 'Choose a standard above to see who has not passed it.'
+    : view === 'untested' ? (search ? 'No matching results found' : 'Every employee has taken at least one test on this website.')
     : (search || empFilter !== 'all' || (view === 'standard' && stdFilter !== 'all')) ? 'No matching results found' : 'No employees found.';
   const anyFilter = Boolean(search) || (view === 'employee' ? empFilter !== 'all' : false);
 
@@ -431,7 +446,7 @@ const StandardsProgressPage = ({ showToast }) => {
       </article>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', marginBottom: 20 }}>
-        {[['employee', 'By Employee'], ['standard', 'By Standard']].map(([id, label]) => (
+        {[['employee', 'By Employee'], ['standard', 'By Standard'], ['untested', 'Never Given Test']].map(([id, label]) => (
           <button
             key={id}
             type="button"
@@ -454,8 +469,10 @@ const StandardsProgressPage = ({ showToast }) => {
         ))}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 16, marginBottom: 25 }}>
-        {view === 'employee' ? (<>
+      <div style={{ display: 'grid', gridTemplateColumns: view === 'untested' ? 'minmax(150px, 260px)' : 'repeat(auto-fit, minmax(150px, 1fr))', gap: 16, marginBottom: 25 }}>
+        {view === 'untested' ? (<>
+          {statCard('Never given test', untested.length, '#8a8a95', 'Never took a test on this website', () => setSearch(''), !search)}
+        </>) : view === 'employee' ? (<>
           {statCard('Employees', totals.people, '#2c3e50', 'All employees', () => setEmpFilter('all'), empFilter === 'all')}
           {statCard('Standards not passed', totals.withNotPassed, '#c00', 'Employees with at least one', () => setEmpFilter('notPassed'), empFilter === 'notPassed')}
           {statCard('Standards expired', totals.withExpired, '#d98200', 'Validity run out, retest needed', () => setEmpFilter('expired'), empFilter === 'expired')}
@@ -478,7 +495,9 @@ const StandardsProgressPage = ({ showToast }) => {
                 <th style={{ ...th, textAlign: 'center' }}>S.No</th>
                 <th style={{ ...th, textAlign: 'left' }}>Employee ID</th>
                 <th style={{ ...th, textAlign: 'left' }}>Employee Name</th>
-                {view === 'employee' ? (<>
+                {view === 'untested' ? (
+                  <th style={{ ...th, textAlign: 'left' }}>Designation</th>
+                ) : view === 'employee' ? (<>
                   <th style={{ ...th, textAlign: 'center' }}>Attempted</th>
                   <th style={{ ...th, textAlign: 'center' }}>Passed</th>
                   <th style={{ ...th, textAlign: 'center' }}>Expired</th>
@@ -495,8 +514,18 @@ const StandardsProgressPage = ({ showToast }) => {
             </thead>
             <tbody>
               {pageRows.length === 0 ? (
-                <tr><td colSpan={view === 'employee' ? 9 : 7} style={{ padding: '60px 20px', textAlign: 'center', color: colors.textMuted, fontSize: '1.1em' }}>{emptyText}</td></tr>
-              ) : view === 'employee' ? pageRows.map((p, i) => {
+                <tr><td colSpan={view === 'employee' ? 9 : view === 'untested' ? 4 : 7} style={{ padding: '60px 20px', textAlign: 'center', color: colors.textMuted, fontSize: '1.1em' }}>{emptyText}</td></tr>
+              ) : view === 'untested' ? pageRows.map((r, i) => (
+                <tr key={r.id}
+                  style={{ borderBottom: `1px solid ${colors.border}`, transition: 'background-color 0.2s ease', backgroundColor: rowBg }}
+                  onMouseOver={(e) => { e.currentTarget.style.backgroundColor = colors.rowHover; }}
+                  onMouseOut={(e) => { e.currentTarget.style.backgroundColor = rowBg; }}>
+                  <td style={{ padding: '16px 20px', color: colors.textMuted, textAlign: 'center' }}>{(page - 1) * PAGE_SIZE + i + 1}</td>
+                  <td style={{ padding: '16px 20px', color: colors.text }}>{r.id}</td>
+                  <td style={{ padding: '16px 20px', color: colors.text, fontWeight: 500 }}>{r.name || '—'}</td>
+                  <td style={{ padding: '16px 20px', color: colors.textMuted }}>{r.designation || '—'}</td>
+                </tr>
+              )) : view === 'employee' ? pageRows.map((p, i) => {
                 const open = openId === p.id;
                 return (
                   <React.Fragment key={p.id}>
@@ -556,7 +585,7 @@ const StandardsProgressPage = ({ showToast }) => {
             totalItems={rows.length}
             pageSize={PAGE_SIZE}
             onPageChange={setPage}
-            itemLabel={view === 'employee' ? 'employees' : 'results'}
+            itemLabel={view === 'standard' ? 'results' : 'employees'}
           />
         </div>
       </article>
