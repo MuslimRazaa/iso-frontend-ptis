@@ -260,11 +260,21 @@ const drawFieldValue = (page, coords, text, font) => {
 // the page below, lowered. When even the free space is not enough, the box shows what fits and ends with
 // "(continued on the next page)", and the rest of the text goes on an extra page after this one, under the
 // form's own header.
+//
+// Better than that, when the page can hold the whole box once it has grown: the box keeps ALL its text on its own
+// page, and what lay under it (the tables further down the form) moves to a new page of its own, under the form's
+// own header. That is a "split": the box is never cut, only the content below it changes page.
 // ─────────────────────────────────────────────────────────────────────────────
 
 // Kept clear at the foot of every page: the controlled-document notice is printed there.
 const GROW_FOOT = 30
 const CONTINUED = '(continued on the next page)'
+// A split is made this far under the grown box's bottom edge (its border lies just above that).
+const SPLIT_BELOW = 4
+// A gap this tall between two runs of fields is the space between two sections of the form.
+const SECTION_GAP = 14
+// What lies under the split starts this far under the repeated header on the new page.
+const SPLIT_GAP = 8
 
 /** What each growing field needs, and how much it gets. Null when nothing on the form has to grow. */
 async function planGrowth(base64, fields, allValues, font) {
@@ -300,6 +310,40 @@ async function planGrowth(base64, fields, allValues, font) {
     const placed = (fields || []).map(f => normalizePdfCoords(f.pdfCoords)).filter(c => c && c.page === page)
     const lowest = Number.isFinite(bottoms[page]) ? bottoms[page] : Math.min(...placed.map(c => c.y)) - 8
     const room = Math.max(0, lowest - GROW_FOOT)
+    // The page's own header ends a little above its topmost field.
+    const headerBottom = Math.max(...placed.map(c => c.y + c.height)) + 12
+    // Not enough room for every box: the first one that outgrows it keeps its whole text, and what lies under it goes
+    // to a page of its own. (Only when that box, grown, still fits on its page; otherwise the old way, below.)
+    let left = room
+    let used = 0
+    let splitItem = null
+    let splitY = 0
+    for (const g of items) {
+      if (g.extra <= left) { left -= g.extra; used += g.extra; continue }
+      // Where the page may be cut: straight under the box, or lower down in a gap between two of the form's
+      // sections (a run of fields with a clear gap under it). The lowest cut whose sections still fit on the grown
+      // page wins, so as much of the form as possible stays on the first page.
+      const cutsUnder = [g.c.y - SPLIT_BELOW]
+      let bottom = g.c.y
+      for (const c of placed.filter(c => c.y + c.height <= g.c.y + 1).sort((a, b) => (b.y + b.height) - (a.y + a.height))) {
+        if (bottom - (c.y + c.height) > SECTION_GAP && bottom - SPLIT_BELOW < cutsUnder[cutsUnder.length - 1]) cutsUnder.push(bottom - SPLIT_BELOW)
+        bottom = Math.min(bottom, c.y)
+      }
+      const fitting = cutsUnder.filter(y => y - used - g.extra >= GROW_FOOT + 10 && (headerBottom - SPLIT_GAP) - y >= GROW_FOOT)
+      if (fitting.length) { splitItem = g; splitY = fitting[fitting.length - 1] }
+      break
+    }
+    if (splitItem) {
+      const kept = []
+      let above = true
+      for (const g of items) {
+        if (g === splitItem) { g.give = g.extra; above = false; kept.push(g); continue }
+        // A box under the split is not grown; it is drawn as an ordinary box on the new page.
+        if (above) { g.give = g.extra; kept.push(g) }
+      }
+      plan.pages[page] = { items: kept, headerBottom, split: { y: splitY, dy: 0 } }
+      continue
+    }
     // Enough room for all: each box gets what it needs. Not enough: the room is shared in proportion to what
     // each needs, so a second box on the page still shows the start of its text rather than nothing.
     const wanted = items.reduce((sum, g) => sum + g.extra, 0)
@@ -313,16 +357,19 @@ async function planGrowth(base64, fields, allValues, font) {
         plan.overflow.push({ page, label: g.f.label, lines: g.lines.slice(keep), size: g.size, lineH: g.lineH, width: g.c.width })
       }
     }
-    // The page's own header ends a little above its topmost field.
-    plan.pages[page] = { items, headerBottom: Math.max(...placed.map(c => c.y + c.height)) + 12 }
+    plan.pages[page] = { items, headerBottom }
   }
   return plan
 }
 
-/** Redraws a page with its growing boxes made taller and what lies below them lowered. */
-async function reflowPage(doc, pageIndex, items) {
-  const cuts = items.filter(g => g.give > 0.01).sort((a, b) => b.cut - a.cut)
-  if (!cuts.length) return
+/**
+ * Redraws a page with its growing boxes made taller and what lies below them lowered. With a split, what lies under
+ * the split goes to a new page after it (under the form's header). Returns how many pages that added (0 or 1).
+ */
+async function reflowPage(doc, pageIndex, info) {
+  const split = info.split
+  const cuts = info.items.filter(g => g.give > 0.01).sort((a, b) => b.cut - a.cut)
+  if (!cuts.length) return 0
   const src = doc.getPage(pageIndex)
   const mb = src.getMediaBox()
   const fresh = doc.insertPage(pageIndex, [mb.width, mb.height])
@@ -341,21 +388,57 @@ async function reflowPage(doc, pageIndex, items) {
     shift += g.give
     prev = cut
   }
-  await piece(mb.y, prev, mb.y - shift)                          // the rest of the page, lowered
-  doc.removePage(pageIndex + 1)
+  if (!split) {
+    await piece(mb.y, prev, mb.y - shift)                        // the rest of the page, lowered
+    doc.removePage(pageIndex + 1)
+    return 0
+  }
+  await piece(split.y, prev, split.y - shift)                    // the box's lower edge, lowered, and the page ends there
+  // The new page: the form's header again, then everything that lay under the split, as it was.
+  const headerBottom = Math.min(mb.y + mb.height, info.headerBottom)
+  const header = await doc.embedPage(src, { left: mb.x, bottom: headerBottom, right: mb.x + mb.width, top: mb.y + mb.height })
+  const rest = await doc.embedPage(src, { left: mb.x, bottom: mb.y, right: mb.x + mb.width, top: split.y })
+  const next = doc.insertPage(pageIndex + 1, [mb.width, mb.height])
+  next.setMediaBox(mb.x, mb.y, mb.width, mb.height)
+  next.drawPage(header, { x: mb.x, y: headerBottom, width: mb.width, height: mb.y + mb.height - headerBottom })
+  const top = headerBottom - SPLIT_GAP
+  next.drawPage(rest, { x: mb.x, y: top - (split.y - mb.y), width: mb.width, height: split.y - mb.y })
+  split.dy = top - split.y
+  doc.removePage(pageIndex + 2)
+  return 1
 }
 
 /** The fields as they sit on the rebuilt pages: moved down, the growing ones taller with the lines they show. */
 function fieldsAfterGrowth(fields, plan) {
+  // Pages that were split push every page after them one further on.
+  const splitPages = Object.keys(plan.pages).map(Number).filter(p => plan.pages[p].split)
+  const pagesBefore = (p) => splitPages.filter(sp => sp < p).length
   return (fields || []).map(f => {
     const c = normalizePdfCoords(f.pdfCoords)
-    const pageInfo = c && plan.pages[c.page]
-    if (!pageInfo) return f
+    if (!c) return f
+    const pageInfo = plan.pages[c.page]
+    const pc = { ...f.pdfCoords, page: c.page + pagesBefore(c.page) }
+    if (!pageInfo) return pc.page === c.page && Number.isFinite(f.pdfCoords?.page) ? f : { ...f, pdfCoords: pc }
+    // A box wholly under the split is on the new page, moved up to just under its header.
+    const split = pageInfo.split
+    const isOwn = pageInfo.items.some(g => g.f.id === f.id)
+    if (split && !isOwn && c.y + (c.legacyAnchor ? 0 : c.height) <= split.y + 0.5) {
+      pc.page += 1
+      pc.y = c.y + split.dy
+      if (pc.pdfY !== undefined) pc.pdfY = pc.y
+      if (Array.isArray(pc.optionMarks)) {
+        pc.optionMarks = pc.optionMarks.map(m => {
+          const b = optionMarkBox(m)
+          if (!b) return m
+          return m.box ? { ...m, box: { ...m.box, y: m.box.y + split.dy } } : { ...m, y: Number(m.y) + split.dy }
+        })
+      }
+      return { ...f, pdfCoords: pc }
+    }
     const cuts = pageInfo.items.filter(g => g.give > 0.01)
     const own = pageInfo.items.find(g => g.f.id === f.id)
     // A box wholly below a cut moves down by that cut's room.
     const lowerBy = (y, h) => cuts.reduce((sum, g) => (y + h <= g.cut + 0.5 ? sum + g.give : sum), 0)
-    const pc = { ...f.pdfCoords }
     if (own) {
       const above = cuts.filter(g => g !== own && g.cut > own.cut).reduce((sum, g) => sum + g.give, 0)
       pc.y = c.y - above - own.give
@@ -399,7 +482,8 @@ async function addContinuationPages(doc, plan, font, boldFont) {
   }
   let added = 0
   for (const page of [...byPage.keys()].sort((a, b) => a - b)) {
-    const at = page + added
+    // Pages split earlier in the form sit before this one.
+    const at = page + added + Object.keys(plan.pages).map(Number).filter(p => p < page && plan.pages[p].split).length
     const src = doc.getPage(at)
     const mb = src.getMediaBox()
     const headerBottom = Math.min(mb.y + mb.height, plan.pages[page].headerBottom)
@@ -523,7 +607,8 @@ async function fillOnePage(base64, fields, formValues, approverValues, employees
   // Long Text boxes set to grow: rebuild their pages first, then everything below is drawn where it has moved to.
   const growth = await planGrowth(base64, fields, allValues, font)
   if (growth) {
-    for (const page of Object.keys(growth.pages).map(Number)) await reflowPage(doc, page, growth.pages[page].items)
+    let added = 0
+    for (const page of Object.keys(growth.pages).map(Number).sort((a, b) => a - b)) added += await reflowPage(doc, page + added, growth.pages[page])
     fields = fieldsAfterGrowth(fields, growth)
     pages = doc.getPages()
   }

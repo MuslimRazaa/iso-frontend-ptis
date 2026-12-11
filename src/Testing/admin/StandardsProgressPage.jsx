@@ -185,7 +185,9 @@ const StandardsProgressPage = ({ showToast }) => {
     const listed = standards.filter((s) => s.listed);
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    return [...byId.values()].map((p) => {
+    // Only the Operation department's employees are tracked here, and only once they have a test result.
+    const operationsIds = new Set(employees.filter((e) => /^operations?$/i.test(String(e.Department || '').trim())).map((e) => String(e.ID ?? '').trim()));
+    return [...byId.values()].filter((p) => operationsIds.has(p.id) && p.recs.size > 0).map((p) => {
       // Validity, as the Certificates tab has it: a General + Specific pair, both passed, dated from the latest General pass.
       const pairs = new Map();
       for (const s of standards) {
