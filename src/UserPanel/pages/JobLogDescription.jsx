@@ -1616,8 +1616,8 @@ function JobLogDescription() {
 
   // ── Pause / Resume ─────────────────────────────────────────
   const pauseState = pauseStateOf(pausesList, localToday())
-  // Pause / Resume only on a job that is In Progress — not Completed, Incomplete or On Hold.
-  const canShowPause = modalMode === 'edit' && autoStatusOf(modalState) === 'In Progress'
+  // Pause / Resume on a job that is In Progress, Completed or Incomplete — not On Hold.
+  const canShowPause = modalMode === 'edit' && ['In Progress', 'Completed', 'Incomplete'].includes(autoStatusOf(modalState))
   const canPause = canEdit('operations')
   const openPausePanel = () => {
     if (pausePanel) { resetPausePanel(); return }
