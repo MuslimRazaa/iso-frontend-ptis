@@ -16,6 +16,7 @@
 // before instead of being thrown out a minute later. The admin password
 // login is not an employee and is never touched.
 import { API_BASE_URL } from '../config/api'
+import { disableIsoPush } from './isoPush'
 
 export const AUTH_KEYS = ['userType', 'userEmail', 'userEmployeeId', 'userFullName', 'userPermissions', 'adminPassword', 'ssoLinked']
 
@@ -75,6 +76,7 @@ export function clearAuthKeys() {
 
 // Sign out of the ERP too. Fire-and-forget: the local sign-out never waits on it.
 export function ssoLogout() {
+  disableIsoPush() // no ISO desktop pop-ups for the person who just left this browser
   try {
     return fetch(`${API_BASE_URL}/api/sso/logout`, { method: 'POST', credentials: 'include', keepalive: true }).catch(() => {})
   } catch {
