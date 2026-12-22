@@ -35,8 +35,23 @@ const CourseHistory = () => {
       (Array.isArray(courses) ? courses : []).forEach(c => { courseById[c.id] = c; });
       const standardById = {};
       (Array.isArray(standards) ? standards : []).forEach(s => { standardById[s.id] = s; });
-      const deadlineByCourse = {};
-      (Array.isArray(tasks) ? tasks : []).forEach(t => { if (t.course_id) deadlineByCourse[t.course_id] = t.deadline; });
+      // This user's own assignments only (the list holds everyone's, and each has its own deadline), by email as
+      // the rest of My Courses does. A course can be assigned again, so keep every assignment, oldest first.
+      const mine = (Array.isArray(tasks) ? tasks : []).filter(t =>
+        t.course_id && t.deadline && t.employee_email && userEmail &&
+        t.employee_email.toLowerCase().trim() === userEmail.toLowerCase().trim()
+      ).sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
+      // The deadline a completion was held to: that of the latest assignment made before it (else the earliest),
+      // and a deadline is good until the end of its day.
+      const deadlineFor = (cid, when) => {
+        const list = mine.filter(t => String(t.course_id) === String(cid));
+        if (!list.length) return null;
+        const before = list.filter(t => !t.created_at || !when || new Date(t.created_at) <= new Date(when));
+        const d = new Date((before.length ? before[before.length - 1] : list[0]).deadline);
+        if (Number.isNaN(d.getTime())) return null;
+        d.setHours(23, 59, 59, 999);
+        return d;
+      };
 
       // Group results by course, then by standard (each standard sorted oldest→newest).
       const byCourse = {};
@@ -53,7 +68,6 @@ const CourseHistory = () => {
 
         const rounds = Math.max(...Object.values(byStd).map(l => l.length));
         const course = courseById[cid] || {};
-        const deadline = deadlineByCourse[cid];
 
         for (let round = 0; round < rounds; round++) {
           const tests = [];
@@ -76,7 +90,7 @@ const CourseHistory = () => {
             category: course.course_category || 'Training',
             tests,
             passedAll: tests.every(t => t.passed),
-            overdue: deadline && roundDate ? new Date(roundDate) > new Date(deadline) : false,
+            overdue: (() => { const dl = deadlineFor(cid, roundDate); return dl && roundDate ? new Date(roundDate) > dl : false })(),
             date: roundDate,
           });
         }

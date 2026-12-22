@@ -65,6 +65,10 @@ const FormFiller = lazy(() => import('./ISOForms/pages/FormFiller'))
 const FormEntriesList = lazy(() => import('./ISOForms/pages/FormEntriesList'))
 const FormDetail = lazy(() => import('./ISOForms/pages/FormDetail'))
 
+// Admin - CV Generator (standalone module)
+const CVGeneratorLayout = lazy(() => import('./CVGenerator/CVGeneratorLayout'))
+const CVGeneratorHome = lazy(() => import('./CVGenerator/pages/CVGeneratorHome'))
+
 // Testing Module (standalone, integrated from ptis-lms) — ThemeProvider is a
 // named export (React.lazy only wraps default exports) and is a lightweight
 // context, so it stays a normal import; the heavy module itself is lazy.
@@ -311,6 +315,11 @@ function App() {
               <Route path="entries/:id" element={<FormDetail />} />
               <Route path="entries/:id/edit" element={<FormFiller />} />
               <Route path="audit-log" element={<ISOFormsAuditLog />} />
+            </Route>
+
+            {/* Admin — CV Generator (standalone module; front page only for now) */}
+            <Route path="/cv-generator/*" element={<RequireAuth admin><CVGeneratorLayout /></RequireAuth>}>
+              <Route index element={<CVGeneratorHome />} />
             </Route>
 
             {/* User — ISO Forms (same standalone layout, role-based fields).
