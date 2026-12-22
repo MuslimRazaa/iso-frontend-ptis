@@ -68,6 +68,15 @@ const dashboardTiles = [
     metric: "Loading…",
   },
   {
+    id: "cv-generator",
+    title: "Bid CV Library",
+    link: "/cv-generator",
+    description: "Build employee CVs straight from the system's records.",
+    status: "sync",
+    statusLabel: "Syncing",
+    metric: "Loading…",
+  },
+  {
     id: "premier-erp",
     title: "Premier ERP",
     // A separate application on its own domain, not a route inside this app —
@@ -167,6 +176,14 @@ const renderTileIcon = (type) => {
           <rect x="10" y="8" width="28" height="32" rx="4" />
           <path d="M16 16h16M16 22h12M16 28h10" />
           <circle cx="24" cy="34" r="2.5" />
+        </svg>
+      );
+    case "cv-generator":
+      return (
+        <svg viewBox="0 0 48 48" role="img" aria-hidden="true">
+          <rect x="8" y="8" width="32" height="32" rx="5" />
+          <circle cx="19" cy="20" r="4" />
+          <path d="M12 32c1-4 4-6 7-6s6 2 7 6M29 18h7M29 24h7M29 30h5" />
         </svg>
       );
     case "iso":
@@ -374,7 +391,7 @@ function MainDashboard() {
     // instead of fixed text no data ever fed.
     const fetchTileMetrics = async () => {
       try {
-        const [progressRes, jobLogRes, testingRes, standardsRes, isoTemplatesRes, isoPendingRes, courseRequestsRes] = await Promise.all([
+        const [progressRes, jobLogRes, testingRes, standardsRes, isoTemplatesRes, isoPendingRes, courseRequestsRes, cvEmployeesRes, cvEditedRes] = await Promise.all([
           fetch(`${API_ENDPOINTS.COURSE_PROGRESS}/admin/all`),
           fetch(`${API_ENDPOINTS.JOB_LOG}/summary`), // counts only — the full register is thousands of rows
           fetch(`${API_BASE_URL}/api/test-results/legacy`),
@@ -382,6 +399,9 @@ function MainDashboard() {
           fetch(API_ENDPOINTS.ISO_FORMS_TEMPLATES),
           fetch(`${API_ENDPOINTS.ISO_FORMS_ENTRIES}/pending-count?admin=1`),
           fetch(API_ENDPOINTS.COURSE_REQUESTS).catch(() => null),
+          // CV Generator: the employee list its table is built from, and the CVs someone has edited and saved.
+          fetch(API_ENDPOINTS.EMPLOYEES).catch(() => null),
+          fetch(`${API_BASE_URL}/api/cv-generator/edited`).catch(() => null),
         ]);
 
         setModuleHealth({
@@ -430,7 +450,16 @@ function MainDashboard() {
           ? `${isoTemplates.length} template${isoTemplates.length === 1 ? '' : 's'} · ${isoPending} awaiting approval`
           : "No form templates yet";
 
-        setTileMetrics({ lms: lmsMetric, "cv-gen": jobLogMetric, testing: testingMetric, iso: isoMetric });
+        const cvEmployees = cvEmployeesRes?.ok ? await cvEmployeesRes.json() : [];
+        const cvEmployeeCount = Array.isArray(cvEmployees) ? cvEmployees.length : 0;
+        const cvEditedJson = cvEditedRes?.ok ? await cvEditedRes.json() : null;
+        const cvEdited = Array.isArray(cvEditedJson?.data) ? cvEditedJson.data.length : 0;
+        const cvOk = Boolean(cvEmployeesRes?.ok && cvEditedRes?.ok);
+        const cvMetric = cvEmployeeCount
+          ? `${cvEmployeeCount} employee CV${cvEmployeeCount === 1 ? '' : 's'} ready · ${cvEdited} edited`
+          : "No employees yet";
+
+        setTileMetrics({ lms: lmsMetric, "cv-gen": jobLogMetric, testing: testingMetric, iso: isoMetric, "cv-generator": cvMetric });
         // The badge answers one question: is this module's data coming through? "Live" when it
         // is, "Offline" when its request failed. What needs attention (pending requests,
         // incomplete jobs, forms awaiting approval) is the line below the card's title, not the
@@ -443,13 +472,14 @@ function MainDashboard() {
           testing: testingRes.ok && standardsRes.ok ? live : offline,
           'cv-gen': jobLogRes.ok ? live : offline,
           iso: isoTemplatesRes.ok ? live : offline,
+          'cv-generator': cvOk ? live : offline,
         });
       } catch (error) {
         console.error('Error fetching tile metrics:', error);
         // Nothing answered at all — most likely the backend itself is down.
         setModuleHealth({ lms: false, testing: false, "cv-gen": false, iso: false });
         const offline = { status: 'attention', statusLabel: 'Offline' };
-        setTileStatus({ lms: offline, testing: offline, 'cv-gen': offline, iso: offline });
+        setTileStatus({ lms: offline, testing: offline, 'cv-gen': offline, iso: offline, 'cv-generator': offline });
       }
     };
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { X, Plus, Trash2, FileText, Save } from 'lucide-react'
+import { X, Plus, Trash2, FileText, Save, Lock, Pencil, Info } from 'lucide-react'
 import { BsTruck } from 'react-icons/bs'
 import { API_ENDPOINTS } from '../../config/api'
 import { getActorId, getActorName } from '../../utils/actorIdentity'
@@ -9,9 +9,9 @@ import StyledSelect from '../../components/StyledSelect'
 //
 // Grey boxes are filled by the system (the Job Log entry, the employee records) and change with them; white boxes are
 // typed. A box the system fills but has nothing for yet is white until it does. Team Detail and Rest Break Points show
-// at least 4 rows, and "Add row" adds more. The PDF is the saved form (backend services/journeyFormPdf.js).
+// at least 1 row, and "Add row" adds more. The PDF is the saved form (backend services/journeyFormPdf.js).
 
-const MIN_ROWS = 4
+const MIN_ROWS = 1
 // Vehicle Owned By: our own employee driving → PTIS, filled by the system. No driver, or a driver from outside (Others) →
 // these choices, or "Others" with the owner typed in (a driver from outside never drives a PTIS vehicle: Rental only).
 const OWNED_BY = ['PTIS', 'Rental']
@@ -22,7 +22,7 @@ const BORDER = '#dcdce3'
 const AUTO_BG = '#f1f2f5'
 const BRAND = '#d7263d'
 
-const blankTeam = () => ({ name: '', designation: '', contact: '' })
+const blankTeam = () => ({ name: '', designation: '', cnic: '', contact: '' })
 const blankStop = () => ({ place: '', arrival: '', departure: '', duration: '', informed: '' })
 const pad = (rows, make, min) => { const out = rows.map(r => ({ ...r })); while (out.length < min) out.push(make()); return out }
 const filled = (r) => Object.values(r).some(v => String(v || '').trim())
@@ -105,8 +105,8 @@ export default function JourneyFormModal({ entryId, canEdit, onClose, onSaved })
   // What the form holds that a person can type, from the server's view.
   const draftOf = (v) => ({
     fields: Object.fromEntries(Object.entries(v.fields).filter(([, f]) => !f.auto).map(([k, f]) => [k, f.value])),
-    team: v.team.map(t => ({ name: t.name, designation: t.auto.designation ? '' : t.designation, contact: t.auto.contact ? '' : t.contact })),
-    extraTeam: pad(v.extraTeam, blankTeam, Math.max(0, MIN_ROWS - v.team.length)),
+    team: v.team.map(t => ({ name: t.name, designation: t.auto.designation ? '' : t.designation, cnic: t.auto.cnic ? '' : (t.cnic || ''), contact: t.auto.contact ? '' : t.contact })),
+    extraTeam: pad(v.extraTeam.map(r => ({ ...r, cnic: r.cnic || '' })), blankTeam, Math.max(0, MIN_ROWS - v.team.length)),
     restBreaks: pad(v.restBreaks, blankStop, MIN_ROWS),
   })
   const payloadOf = (d) => ({
@@ -259,10 +259,31 @@ export default function JourneyFormModal({ entryId, canEdit, onClose, onSaved })
           {!error && !view && <p style={{ color: MUTED, fontSize: 14 }}>Loading the form…</p>}
           {view && draft && (
             <>
-              <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 12, color: MUTED, background: '#fafafb', border: '1px solid #eeeef2', borderRadius: 10, padding: '8px 12px' }}>
-                <span><span style={{ display: 'inline-block', width: 11, height: 11, borderRadius: 3, background: AUTO_BG, border: '1px solid #dcdde2', verticalAlign: -1, marginRight: 6 }} />Filled from the Job Log / employee records (changes with them)</span>
-                <span><span style={{ display: 'inline-block', width: 11, height: 11, borderRadius: 3, background: '#fff', border: `1px solid ${BORDER}`, verticalAlign: -1, marginRight: 6 }} />Typed by hand</span>
-                {!canEdit && <span style={{ color: BRAND, fontWeight: 600 }}>View only: Operations fills this form.</span>}
+              {/* How to read the boxes: a small copy of each kind of box with a plain word on what it means. */}
+              <div style={{ background: '#fafafb', border: '1px solid #eeeef2', borderRadius: 12, padding: '12px 14px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, color: '#45454f', marginBottom: 10 }}>
+                  <Info size={14} /> How to fill this form
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10 }}>
+                  {[
+                    { bg: AUTO_BG, border: '#dcdde2', icon: <Lock size={13} />, sample: 'Filled by the system', title: 'Grey box: nothing to do',
+                      text: 'The system fills it from the Job Log and employee records, and updates it by itself.' },
+                    { bg: '#fff', border: BORDER, icon: <Pencil size={13} />, sample: 'Type here…', title: 'White box: you fill it',
+                      text: canEdit ? 'Type the details yourself, then press Save.' : 'Operations types these details.' },
+                  ].map(k => (
+                    <div key={k.title} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <div style={{ flex: '0 0 132px', display: 'flex', alignItems: 'center', gap: 6, height: 32, padding: '0 10px', boxSizing: 'border-box',
+                        borderRadius: 8, background: k.bg, border: `1px solid ${k.border}`, color: '#9a9aaa', fontSize: 12 }}>
+                        {k.icon}<span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{k.sample}</span>
+                      </div>
+                      <div style={{ minWidth: 0, lineHeight: 1.35 }}>
+                        <div style={{ fontSize: 12.5, fontWeight: 700, color: INK }}>{k.title}</div>
+                        <div style={{ fontSize: 12, color: MUTED }}>{k.text}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {!canEdit && <div style={{ marginTop: 10, fontSize: 12, color: BRAND, fontWeight: 600 }}>View only: Operations fills this form.</div>}
               </div>
 
               <Section title="Client Detail:">
@@ -286,7 +307,7 @@ export default function JourneyFormModal({ entryId, canEdit, onClose, onSaved })
                 <div style={{ overflowX: 'auto' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13.5 }}>
                     <thead><tr>
-                      <th style={{ ...headStyle, width: '36%' }}>Name</th><th style={{ ...headStyle, width: '30%' }}>Designation</th><th style={headStyle}>Contact Number</th>
+                      <th style={{ ...headStyle, width: '28%' }}>Name</th><th style={{ ...headStyle, width: '24%' }}>Designation</th><th style={{ ...headStyle, width: '22%' }}>Contact Number</th><th style={headStyle}>CNIC No:</th>
                       {canEdit && <th style={{ ...headStyle, width: 40 }} />}
                     </tr></thead>
                     <tbody>
@@ -295,13 +316,14 @@ export default function JourneyFormModal({ entryId, canEdit, onClose, onSaved })
                           <td style={cellStyle}><AutoValue value={t.name} /></td>
                           <td style={cellStyle}>{t.auto.designation ? <AutoValue value={t.designation} /> : <GrowText value={draft.team[i].designation} disabled={!canEdit} placeholder="Designation" onChange={v => setRow('team', i, 'designation', v)} />}</td>
                           <td style={cellStyle}>{t.auto.contact ? <AutoValue value={t.contact} /> : <GrowText value={draft.team[i].contact} disabled={!canEdit} placeholder="Contact number" onChange={v => setRow('team', i, 'contact', v)} />}</td>
+                          <td style={cellStyle}>{t.auto.cnic ? <AutoValue value={t.cnic} /> : <GrowText value={draft.team[i].cnic} disabled={!canEdit} placeholder="CNIC No" onChange={v => setRow('team', i, 'cnic', v)} />}</td>
                           {canEdit && <td style={cellStyle} />}
                         </tr>
                       ))}
                       {draft.extraTeam.map((r, i) => (
                         <tr key={`x-${i}`}>
-                          {['name', 'designation', 'contact'].map(k => (
-                            <td key={k} style={cellStyle}><GrowText value={r[k]} disabled={!canEdit} placeholder={{ name: 'Name', designation: 'Designation', contact: 'Contact number' }[k]} onChange={v => setRow('extraTeam', i, k, v)} /></td>
+                          {['name', 'designation', 'contact', 'cnic'].map(k => (
+                            <td key={k} style={cellStyle}><GrowText value={r[k]} disabled={!canEdit} placeholder={{ name: 'Name', designation: 'Designation', cnic: 'CNIC No', contact: 'Contact number' }[k]} onChange={v => setRow('extraTeam', i, k, v)} /></td>
                           ))}
                           {canEdit && (
                             <td style={{ ...cellStyle, textAlign: 'center' }}>
