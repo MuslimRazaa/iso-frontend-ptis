@@ -10,8 +10,9 @@ import ptisLogo from '/ptisLogo.png'
 // filled in, every list takes extra rows, Personal Details takes extra fields, and whole extra sections can be added.
 // Linked so far: the name, designation, location, photo (the ERP's employee files), contact and personal details,
 // training & certifications, field
-// experience and field training hours (the Job Log) and course training hours (the LMS). Education waits for the
-// records to be linked. A saved edit is kept on the server (the page does the saving: onSave).
+// experience and field training hours (the Job Log), course training hours (the LMS, and the Courses of the ERP's
+// Training & Competence, each with its start and end date) and Education (the Qualifications of Training &
+// Competence). A saved edit is kept on the server (the page does the saving: onSave).
 
 const BRAND = '#d32f2f'
 const ORANGE = '#f2a31b'
@@ -43,10 +44,10 @@ const PERSONAL = [
 ]
 // The lists of the CV: a new row's boxes, and what an empty list says it will be filled from.
 const LISTS = {
-  education:      { blank: { degree: '', year: '', institute: '', grade: '' }, from: 'Education from the employee records' },
+  education:      { blank: { degree: '', year: '', institute: '', grade: '', start: '', end: '' }, from: 'Qualifications from Training & Competence' },
   certifications: { blank: { course: '', certificate: '', status: '' }, from: 'Test results and certificates from Testing & Certification' },
   jobs:           { blank: { type: '', count: '' }, from: 'Jobs from the Job Log, counted by type' },
-  courseHours:    { blank: { course: '', hours: '' }, from: 'Hours of each LMS course' },
+  courseHours:    { blank: { course: '', hours: '', start: '', end: '' }, from: 'Hours of each LMS course and Training & Competence course' },
   fieldHours:     { blank: { type: '', hours: '' }, from: 'Field hours from the Job Log, by job type' },
 }
 
@@ -58,6 +59,14 @@ const today = () => {
   const d = new Date()
   return `${String(d.getDate()).padStart(2, '0')}-${d.toLocaleString('en-GB', { month: 'short' })}-${d.getFullYear()}`
 }
+// A record's YYYY-MM-DD as the CV writes dates ("10-Dec-2026"); anything else as it is.
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const cvDate = (s) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || ''))
+  return m ? `${m[3]}-${MONTHS[Number(m[2]) - 1]}-${m[1]}` : String(s || '').trim()
+}
+// A row's start and end dates as one line: "10-Dec-2026 – 20-Dec-2026", or whichever of them there is.
+const period = (r) => [String(r.start || '').trim(), String(r.end || '').trim()].filter(Boolean).join(' – ')
 // "Passed", "Passed (92%)" are passes; anything else (In Progress, Failed, …) is shown in red.
 const passed = (s) => /^\s*pass/i.test(String(s || ''))
 
@@ -187,12 +196,14 @@ function recordsCv(e, p) {
     contact: { phone: '', address: '', ...(p.contact || {}), email: (p.contact && p.contact.email) || e.email || '' },
     personal: { ...Object.fromEntries(PERSONAL.map(([k]) => [k, ''])), ...(p.personal || {}) },
     personalExtra: [],
-    education: [],
+    // Qualifications from the ERP's Training & Competence.
+    education: Array.isArray(p.education) ? p.education.map(q => ({ degree: q.degree || '', year: '', institute: q.institute || q.provider || '', grade: '', start: cvDate(q.start), end: cvDate(q.end) })) : [],
     certifications: Array.isArray(p.certifications) ? p.certifications.map(c => ({ course: c.course || '', certificate: c.certificate || '', status: c.status || '' })) : [],
     // The number of jobs, from the Job Log: not the types added up, since a job of two types is in both.
     jobsTotal: p.fieldExperience && p.fieldExperience.total ? String(p.fieldExperience.total) : '',
     jobs: p.fieldExperience && Array.isArray(p.fieldExperience.types) ? p.fieldExperience.types.map(t => ({ type: t.type || '', count: String(t.count ?? '') })) : [],
-    courseHours: Array.isArray(p.courseHours) ? p.courseHours.map(c => ({ course: c.course || '', hours: String(c.hours ?? '') })) : [],
+    // The LMS courses and the Training & Competence courses, each with its start and end date.
+    courseHours: Array.isArray(p.courseHours) ? p.courseHours.map(c => ({ course: c.course || '', hours: String(c.hours ?? ''), start: cvDate(c.start), end: cvDate(c.end) })) : [],
     fieldHours: p.fieldExperience && Array.isArray(p.fieldExperience.fieldHours) ? p.fieldExperience.fieldHours.map(f => ({ type: f.type || '', hours: String(f.hours ?? '') })) : [],
     extraSections: [],
   }
@@ -474,7 +485,8 @@ export default function CVPreviewModal({ employee, cv, startEditing = false, rea
   )
 
   // An hours table of the second page (by course, or by job type).
-  const hoursTable = (key, title, nameKey, namePh) => {
+  // `dated`: each row also has a start and an end date, under its name.
+  const hoursTable = (key, title, nameKey, namePh, dated = false) => {
     const rows = v[key]
     const total = sum(rows, 'hours')
     return (
@@ -485,7 +497,17 @@ export default function CVPreviewModal({ employee, cv, startEditing = false, rea
         {listEmpty(key)}
         {rows.map((r, i) => (
           <div key={i} style={{ display: 'flex', alignItems: editing ? 'center' : 'flex-start', gap: 10, padding: '7px 0', borderBottom: `1px solid ${RULE}`, fontSize: 12.5 }}>
-            <div style={{ flex: 1, minWidth: 0, lineHeight: 1.3 }}>{t([key, i, nameKey], namePh)}</div>
+            <div style={{ flex: 1, minWidth: 0, lineHeight: 1.3 }}>
+              {t([key, i, nameKey], namePh)}
+              {dated && (editing ? (
+                <div style={{ display: 'flex', gap: 6, marginTop: 5 }}>
+                  {t([key, i, 'start'], 'Start date')}
+                  {t([key, i, 'end'], 'End date')}
+                </div>
+              ) : period(r) && (
+                <div style={{ fontSize: 10.5, color: GREY, marginTop: 2, whiteSpace: 'nowrap' }}>{period(r)}</div>
+              ))}
+            </div>
             <div style={{ width: editing ? 54 : 'auto', fontWeight: 700, textAlign: 'right' }}>{t([key, i, 'hours'], 'Hrs', {}, { inputStyle: { textAlign: 'right' } })}</div>
             {editing && <RemoveBtn onClick={() => removeRow(key, i)} title="Remove this row" />}
           </div>
@@ -665,18 +687,24 @@ export default function CVPreviewModal({ employee, cv, startEditing = false, rea
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
                       <div style={{ display: 'flex', gap: 6 }}>
                         {t(['education', i, 'degree'], 'Degree / Qualification')}
-                        <div style={{ width: 80, flexShrink: 0 }}>{t(['education', i, 'year'], 'Year')}</div>
+                        {/* A year typed on an older CV stays editable; new rows use the start and end dates. */}
+                        {String(r.year || '').trim() && <div style={{ width: 80, flexShrink: 0 }}>{t(['education', i, 'year'], 'Year')}</div>}
                         <RemoveBtn onClick={() => removeRow('education', i)} title="Remove this row" />
                       </div>
                       <div style={{ display: 'flex', gap: 6, paddingRight: 22 }}>
                         {t(['education', i, 'institute'], 'Institute')}
                         <div style={{ width: 150, flexShrink: 0 }}>{t(['education', i, 'grade'], 'Grade / CGPA')}</div>
                       </div>
+                      <div style={{ display: 'flex', gap: 6, paddingRight: 22 }}>
+                        <div style={{ width: 130 }}>{t(['education', i, 'start'], 'Start date')}</div>
+                        <div style={{ width: 130 }}>{t(['education', i, 'end'], 'End date')}</div>
+                      </div>
                     </div>
                   ) : (
                     <>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 14, fontWeight: 700 }}>
-                        <span>{r.degree || '—'}</span><span>{r.year}</span>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, fontSize: 14, fontWeight: 700 }}>
+                        <span>{r.degree || '—'}</span>
+                        <span style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{period(r) || r.year}</span>
                       </div>
                       <div style={{ fontSize: 12, color: GREY, marginTop: 3 }}>{[r.institute, r.grade].filter(Boolean).join('  ·  ')}</div>
                     </>
@@ -746,7 +774,7 @@ export default function CVPreviewModal({ employee, cv, startEditing = false, rea
                 ))}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: editing ? '1fr' : '1fr 1fr', gap: editing ? 22 : 36, alignItems: 'start' }}>
-                {hoursTable('courseHours', 'COURSE TRAINING (BY COURSE)', 'course', 'Course')}
+                {hoursTable('courseHours', 'COURSE TRAINING (BY COURSE)', 'course', 'Course', true)}
                 {hoursTable('fieldHours', 'FIELD TRAINING (BY JOB TYPE)', 'type', 'Job type')}
               </div>
 

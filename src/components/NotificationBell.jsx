@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { API_BASE_URL } from '../config/api';
 import { showToast } from './Toast';
 import { formatDate } from '../utils/dateFormat'
+import { enableIsoPush, pushPermission } from '../utils/isoPush'
 
 // Bell + dropdown, keyed entirely by `email` — originally built inline inside
 // UserHeader for employees, pulled out here so the admin dashboard can get
@@ -55,6 +56,19 @@ const NotificationBell = ({ email, onOpen, closeSignal }) => {
   }, [closeSignal]);
 
   const unreadCount = notifications.filter(n => !n.read).length;
+
+  // Desktop pop-ups for ISO Forms. Already allowed → keep this browser subscribed
+  // for whoever is signed in; not asked yet → the dropdown offers a "Turn on".
+  const [pushState, setPushState] = useState(pushPermission());
+  useEffect(() => {
+    if (email && pushPermission() === 'granted') enableIsoPush(email);
+  }, [email]);
+  const turnOnPush = async () => {
+    const result = await enableIsoPush(email, { ask: true });
+    setPushState(result);
+    if (result === 'granted') showToast('Desktop notifications are on for ISO Forms.', 'success');
+    else if (result === 'denied') showToast('Notifications are blocked in this browser\'s site settings.', 'error');
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -247,6 +261,27 @@ const NotificationBell = ({ email, onOpen, closeSignal }) => {
               }}>{unreadCount} unread</span>
             )}
           </div>
+          {pushState === 'default' && (
+            <div style={{
+              padding: '10px 16px', borderBottom: '1px solid rgba(255,255,255,0.15)',
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10,
+              fontSize: '12px', color: 'rgba(255,255,255,0.8)'
+            }}>
+              <span>Get desktop pop-ups for ISO Forms</span>
+              <button
+                type="button"
+                onClick={turnOnPush}
+                style={{ background: '#ff5d5d', border: 'none', borderRadius: 999, padding: '4px 12px', color: '#fff', fontSize: '12px', fontWeight: 600, cursor: 'pointer', flexShrink: 0 }}
+              >
+                Turn on
+              </button>
+            </div>
+          )}
+          {pushState === 'denied' && (
+            <div style={{ padding: '8px 16px', borderBottom: '1px solid rgba(255,255,255,0.15)', fontSize: '11px', color: 'rgba(255,255,255,0.55)' }}>
+              Desktop pop-ups are blocked — allow notifications for this site in the browser to get them.
+            </div>
+          )}
           <div className="no-scrollbar" style={{ maxHeight: '340px', overflowY: 'auto' }}>
             {notifications.length === 0 ? (
               <div style={{ padding: '24px', textAlign: 'center', color: 'rgba(255,255,255,0.6)' }}>
