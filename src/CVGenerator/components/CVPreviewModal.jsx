@@ -2,9 +2,12 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { X, Download, Pencil, Plus, Trash2, Save, Upload } from 'lucide-react'
 import ptisLogo from '/ptisLogo.png'
 
-// The CV of one employee, laid out as the company's CV (Format B with Training Hours): two A4 pages, a grey column on
-// the left (photo, contact, personal details) and the CV on the right — Education and Training & Certifications on the
-// first page, Field Experience and Training Hours on the second.
+// The CV of one employee, laid out as the company's CV (Format B with Training Hours): A4 pages with a grey column on
+// the left (photo, contact, personal details) and the CV on the right — Education and Training & Certifications first,
+// then Field Experience and Training Hours, on page 1 as far as there is room and otherwise on page 2 (a CV that fits
+// on one page has no page 2). Operation, Calibration and QHSE CVs show every section; other departments' CVs leave
+// out the empty sections of the CV column (see showsAllSections). The photo, contact and personal details are always
+// shown.
 //
 // It opens to read; "Edit" turns every value into a box in its place: what came from the records can be corrected or
 // filled in, every list takes extra rows, Personal Details takes extra fields, and whole extra sections can be added.
@@ -67,6 +70,15 @@ const cvDate = (s) => {
 }
 // A row's start and end dates as one line: "10-Dec-2026 – 20-Dec-2026", or whichever of them there is.
 const period = (r) => [String(r.start || '').trim(), String(r.end || '').trim()].filter(Boolean).join(' – ')
+// The CVs of Operation, Calibration and Quality, Health & Safety Environment (QHSE) show every section, an empty one
+// with its heading (and, on screen, what it will be filled from). Every other department's CV leaves out a section
+// that has nothing in it. Matched loosely: "Operation" / "Operations", "QHSE" / "HSE" / "Quality Health & Safety …".
+export const showsAllSections = (department) => {
+  const raw = String(department || '')
+  const s = raw.toLowerCase().replace(/&/g, 'and').replace(/[^a-z]/g, '')
+  return s.startsWith('operation') || s.includes('calibration') || /\bq?hse\b/i.test(raw) ||
+    (s.includes('quality') && s.includes('health') && s.includes('safety'))
+}
 // "Passed", "Passed (92%)" are passes; anything else (In Progress, Failed, …) is shown in red.
 const passed = (s) => /^\s*pass/i.test(String(s || ''))
 
@@ -476,6 +488,19 @@ export default function CVPreviewModal({ employee, cv, startEditing = false, rea
   const courseTotal = sum(v.courseHours, 'hours')
   const fieldTotal = sum(v.fieldHours, 'hours')
 
+  // Which sections of the CV column are on the CV: all of them while editing (so rows can be added) and for the
+  // departments that show every section (see showsAllSections); otherwise only those with something in them. The grey
+  // column (photo, contact, personal details) is always shown, filled or not.
+  const fullCv = editing || showsAllSections(employee.department)
+  const has = {
+    education: v.education.length > 0,
+    certifications: v.certifications.length > 0,
+    field: hasJobs,
+    courseHours: v.courseHours.length > 0,
+    fieldHours: v.fieldHours.length > 0,
+  }
+  const show = (k) => fullCv || has[k]
+
   // A label over its value, as the grey column lists them.
   const sideItem = (label, path, opts) => (
     <div key={path.join('.')} style={{ marginBottom: 12 }}>
@@ -522,10 +547,8 @@ export default function CVPreviewModal({ employee, cv, startEditing = false, rea
     )
   }
 
-  // Field Experience goes on page 1 when what is there leaves room for it, otherwise it opens page 2 (and Training Hours
-  // follows it, or, when it has moved up, is the top of page 2). Worked out from the sizes as laid out; while editing it
-  // is left as it was, so a box being typed in does not jump from one page to the other.
-  const fieldBlock = (
+  // Where Field Experience and Training Hours go (see `place` below).
+  const fieldBlock = show('field') && (
     <>
               <Heading title="FIELD EXPERIENCE" />
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
@@ -557,16 +580,84 @@ export default function CVPreviewModal({ employee, cv, startEditing = false, rea
               {addRowBtn('jobs')}
     </>
   )
+
+  // Training Hours (the figures and the two tables), then the sections added by hand.
+  const showCourse = show('courseHours'), showFieldHrs = show('fieldHours')
+  const stats = [
+    showCourse && [courseTotal, 'course', BRAND, v.courseHours.length],
+    showFieldHrs && [fieldTotal, 'field', ORANGE, v.fieldHours.length],
+    showCourse && showFieldHrs && [courseTotal + fieldTotal, 'total', '#3a3a40', v.courseHours.length + v.fieldHours.length],
+  ].filter(Boolean)
+  const trainingBlock = (
+    <>
+              {(showCourse || showFieldHrs) && (
+                <>
+                  <Heading title="TRAINING HOURS" />
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 24 }}>
+                    {stats.map(([n, label, color, any]) => (
+                      <div key={label}>
+                        <div style={{ width: 36, height: 4, background: color, marginBottom: 10 }} />
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <span style={{ fontSize: 28, fontWeight: 700, color: any ? INK : EMPTY }}>{any ? fmtNum(n) : '—'}</span>
+                          <span style={{ fontSize: 12.5, color: GREY, lineHeight: 1.25, whiteSpace: 'nowrap' }}>{label}<br />training hours</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: editing || !(showCourse && showFieldHrs) ? '1fr' : '1fr 1fr', gap: editing ? 22 : 36, alignItems: 'start' }}>
+                    {showCourse && hoursTable('courseHours', 'COURSE TRAINING (BY COURSE)', 'course', 'Course', true)}
+                    {showFieldHrs && hoursTable('fieldHours', 'FIELD TRAINING (BY JOB TYPE)', 'type', 'Job type')}
+                  </div>
+                </>
+              )}
+
+              {/* Extra sections, added by hand */}
+              {v.extraSections.map((s, i) => (
+                <div key={`s-${i}`}>
+                  {editing ? (
+                    <div style={{ marginTop: 26, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <Input value={s.title} placeholder="Section heading, e.g. Languages, Skills, Projects" onChange={x => set(['extraSections', i, 'title'], x)} style={{ fontWeight: 700 }} />
+                        <RemoveBtn onClick={() => removeRow('extraSections', i)} title="Remove this section" />
+                      </div>
+                      <Input multiline value={s.text} placeholder="What it says" onChange={x => set(['extraSections', i, 'text'], x)} />
+                    </div>
+                  ) : (
+                    <>
+                      <Heading title={(s.title || 'Additional Information').toUpperCase()} />
+                      <div style={{ fontSize: 13, lineHeight: 1.6, whiteSpace: 'pre-line' }}>{s.text || <span style={{ color: EMPTY }}>—</span>}</div>
+                    </>
+                  )}
+                </div>
+              ))}
+              {editing && (
+                <div style={{ marginTop: 26, textAlign: 'center' }}>
+                  <AddBtn onClick={() => addRow('extraSections', { title: '', text: '' })}>Add a new section</AddBtn>
+                </div>
+              )}
+    </>
+  )
+
+  // Page 1 holds the name, Education and Training & Certifications; after them, as far as the room left allows and
+  // in order, Field Experience and then Training Hours (with the sections added by hand):
+  //   'all'   both fit on page 1 — the CV is one page;
+  //   'field' Field Experience fits, Training Hours opens page 2;
+  //   'none'  page 2 starts with Field Experience.
+  // Worked out from the sizes as laid out (the blocks are also laid out unseen, below, to be measured). While editing
+  // it is left as it was, so a box being typed in does not jump from one page to the other.
   const p1Ref = useRef(null)
   const feRef = useRef(null)
-  const [fitFirst, setFitFirst] = useState(false)
+  const trRef = useRef(null)
+  const [place, setPlace] = useState('none')
   useLayoutEffect(() => {
-    if (editing || !p1Ref.current || !feRef.current) return
+    if (editing || !p1Ref.current || !feRef.current || !trRef.current) return
     // offsetHeight is the height as laid out, whatever the on-screen zoom is.
     const used = p1Ref.current.offsetHeight
-    const need = feRef.current.offsetHeight
-    setFitFirst(used + need <= PAGE_ROOM)
-  }, [editing, v.header, v.education, v.certifications, v.jobs, v.jobsTotal])
+    const fe = feRef.current.offsetHeight
+    const tr = trRef.current.offsetHeight
+    setPlace(used + fe + tr <= PAGE_ROOM ? 'all' : used + fe <= PAGE_ROOM ? 'field' : 'none')
+  }, [editing, fullCv, v.header, v.education, v.certifications, v.jobs, v.jobsTotal, v.courseHours, v.fieldHours, v.extraSections])
+  const pages = place === 'all' ? 1 : 2
 
   return (
     <div className="modal-overlay" onClick={close}>
@@ -604,12 +695,12 @@ export default function CVPreviewModal({ employee, cv, startEditing = false, rea
           </div>
         )}
 
-        {/* The two pages, as a document viewer shows them */}
+        {/* The pages (one or two), as a document viewer shows them */}
         <div ref={viewerRef} style={{ overflow: 'auto', flex: '1 1 auto', minHeight: 0, background: '#e6e6ec', borderRadius: 12, padding: VIEWER_PAD }}>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 22, width: 'max-content', margin: '0 auto', zoom: printing ? 1 : fit }}>
 
             {/* ══ PAGE 1 ══ */}
-            <Page n={1} of={2} generated={generated} pageRef={el => { pageRefs.current[0] = el }} flat={printing} side={(
+            <Page n={1} of={pages} generated={generated} pageRef={el => { pageRefs.current[0] = el }} flat={printing} side={(
               <>
                 {/* A framed portrait: white mount, fine border, and the CV's red and orange rule under it. The photo is a
                     background (not an <img>) so the PDF crops it to fill the frame instead of stretching it. */}
@@ -679,6 +770,7 @@ export default function CVPreviewModal({ employee, cv, startEditing = false, rea
               </div>
               <Rule />
 
+              {show('education') && <>
               <Heading title="EDUCATION" />
               {listEmpty('education')}
               {v.education.map((r, i, rows) => (
@@ -712,7 +804,9 @@ export default function CVPreviewModal({ employee, cv, startEditing = false, rea
                 </div>
               ))}
               {addRowBtn('education')}
+              </>}
 
+              {show('certifications') && <>
               <Heading title="TRAINING & CERTIFICATIONS" right={v.certifications.length ? `${v.certifications.length} course${v.certifications.length === 1 ? '' : 's'}` : null} />
               {listEmpty('certifications')}
               {v.certifications.map((r, i, rows) => (
@@ -738,12 +832,14 @@ export default function CVPreviewModal({ employee, cv, startEditing = false, rea
                 </div>
               ))}
               {addRowBtn('certifications')}
+              </>}
               </div>
-              {fitFirst && fieldBlock}
+              {place !== 'none' && fieldBlock}
+              {place === 'all' && trainingBlock}
             </Page>
 
-            {/* ══ PAGE 2 ══ */}
-            <Page n={2} of={2} generated={generated} pageRef={el => { pageRefs.current[1] = el }} flat={printing} side={(
+            {/* ══ PAGE 2 (only when page 1 has no room for all of it) ══ */}
+            {place !== 'all' && <Page n={2} of={pages} generated={generated} pageRef={el => { pageRefs.current[1] = el }} flat={printing} side={(
               <>
                 <div style={{ fontSize: 14, fontWeight: 700 }}>{name || '—'}</div>
                 <div style={{ fontSize: 12, fontWeight: 700, color: BRAND, marginTop: 6 }}>{v.header.designation || <span style={{ color: EMPTY }}>—</span>}</div>
@@ -755,62 +851,22 @@ export default function CVPreviewModal({ employee, cv, startEditing = false, rea
               </div>
               <Rule />
 
-              {!fitFirst && fieldBlock}
-
-              <Heading title="TRAINING HOURS" />
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 24 }}>
-                {[
-                  [courseTotal, 'course', BRAND, v.courseHours.length],
-                  [fieldTotal, 'field', ORANGE, v.fieldHours.length],
-                  [courseTotal + fieldTotal, 'total', '#3a3a40', v.courseHours.length + v.fieldHours.length],
-                ].map(([n, label, color, any]) => (
-                  <div key={label}>
-                    <div style={{ width: 36, height: 4, background: color, marginBottom: 10 }} />
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ fontSize: 28, fontWeight: 700, color: any ? INK : EMPTY }}>{any ? fmtNum(n) : '—'}</span>
-                      <span style={{ fontSize: 12.5, color: GREY, lineHeight: 1.25, whiteSpace: 'nowrap' }}>{label}<br />training hours</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: editing ? '1fr' : '1fr 1fr', gap: editing ? 22 : 36, alignItems: 'start' }}>
-                {hoursTable('courseHours', 'COURSE TRAINING (BY COURSE)', 'course', 'Course', true)}
-                {hoursTable('fieldHours', 'FIELD TRAINING (BY JOB TYPE)', 'type', 'Job type')}
-              </div>
-
-              {/* Extra sections, added by hand */}
-              {v.extraSections.map((s, i) => (
-                <div key={`s-${i}`}>
-                  {editing ? (
-                    <div style={{ marginTop: 26, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      <div style={{ display: 'flex', gap: 6 }}>
-                        <Input value={s.title} placeholder="Section heading, e.g. Languages, Skills, Projects" onChange={x => set(['extraSections', i, 'title'], x)} style={{ fontWeight: 700 }} />
-                        <RemoveBtn onClick={() => removeRow('extraSections', i)} title="Remove this section" />
-                      </div>
-                      <Input multiline value={s.text} placeholder="What it says" onChange={x => set(['extraSections', i, 'text'], x)} />
-                    </div>
-                  ) : (
-                    <>
-                      <Heading title={(s.title || 'Additional Information').toUpperCase()} />
-                      <div style={{ fontSize: 13, lineHeight: 1.6, whiteSpace: 'pre-line' }}>{s.text || <span style={{ color: EMPTY }}>—</span>}</div>
-                    </>
-                  )}
-                </div>
-              ))}
-              {editing && (
-                <div style={{ marginTop: 26, textAlign: 'center' }}>
-                  <AddBtn onClick={() => addRow('extraSections', { title: '', text: '' })}>Add a new section</AddBtn>
-                </div>
-              )}
-            </Page>
+              {place === 'none' && fieldBlock}
+              {trainingBlock}
+            </Page>}
           </div>
         </div>
 
-        {/* The Field Experience block as it would be laid out in the CV column, unseen, for its height */}
+        {/* Field Experience and Training Hours as they would be laid out in the CV column, unseen, for their heights */}
         {!editing && (
-          <div ref={feRef} aria-hidden="true" style={{ position: 'absolute', left: -99999, top: 0, width: MAIN_W, visibility: 'hidden', display: 'flow-root', pointerEvents: 'none', fontFamily: FONT, color: INK }}>
-            {fieldBlock}
-          </div>
+          <>
+            <div ref={feRef} aria-hidden="true" style={{ position: 'absolute', left: -99999, top: 0, width: MAIN_W, visibility: 'hidden', display: 'flow-root', pointerEvents: 'none', fontFamily: FONT, color: INK }}>
+              {fieldBlock}
+            </div>
+            <div ref={trRef} aria-hidden="true" style={{ position: 'absolute', left: -99999, top: 0, width: MAIN_W, visibility: 'hidden', display: 'flow-root', pointerEvents: 'none', fontFamily: FONT, color: INK }}>
+              {trainingBlock}
+            </div>
+          </>
         )}
 
         {!readOnly && (

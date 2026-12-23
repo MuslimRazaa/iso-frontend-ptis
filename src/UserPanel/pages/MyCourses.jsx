@@ -4,6 +4,7 @@ import { API_ENDPOINTS, API_BASE_URL } from '../../config/api';
 import { computeCourseTests, withCarriedPasses } from '../utils/courseTests';
 import { Icon, C } from '../../UserLMS/lmsUI';
 import { formatDate } from '../../utils/dateFormat'
+import { syncCourseRequests } from '../../utils/courseRequests'
 
 const BASE = '/user/learning-management-system';
 
@@ -318,11 +319,9 @@ const MyCourses = () => {
       // A pending request is "fulfilled" once a task exists for that course — clear
       // those from localStorage so a finished (re-appeared) course can be requested
       // again instead of being stuck on "Request Pending".
+      // It is also cleared once the admin has rejected (or approved) the request.
       const assignedCourseIds = new Set(myTasks.map(t => t.course_id));
-      const reqKey = `courseRequests_${userEmail}`;
-      const storedReqs = JSON.parse(localStorage.getItem(reqKey) || '[]');
-      const prunedReqs = storedReqs.filter(r => !assignedCourseIds.has(r.courseId));
-      if (prunedReqs.length !== storedReqs.length) localStorage.setItem(reqKey, JSON.stringify(prunedReqs));
+      const prunedReqs = await syncCourseRequests(userEmail, assignedCourseIds);
       setPendingRequests(new Set(prunedReqs.map(r => r.courseId)));
 
       // Assigned / started courses. Each course's test status decides whether it
