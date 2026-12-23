@@ -3,6 +3,7 @@ import { Download, Eye, Pencil, FileText, Search, User, BookOpen, GraduationCap,
 import { API_ENDPOINTS, API_BASE_URL } from '../../config/api'
 import StyledSelect from '../../components/StyledSelect'
 import PaginationBar from '../../components/PaginationBar'
+import ClearFilterButton from '../../components/ClearFilterButton'
 import { showToast } from '../../components/Toast'
 import CVPreviewModal, { cvOf, overridesOf, SAMPLE_CV, SAMPLE_EMPLOYEE } from '../components/CVPreviewModal'
 
@@ -27,7 +28,13 @@ const CONTENTS = [
   { icon: <GraduationCap size={16} />, title: 'Training Hours', text: 'Course hours and field hours, with totals' },
 ]
 
-const initials = (name) => String(name || '').split(/\s+/).filter(Boolean).map(p => p[0]).slice(0, 2).join('').toUpperCase()
+// The two letters in the box before a name: from the name itself, not a title in front of it ("Mr Hussain Sharif" → HS).
+const TITLES = /^(mr|mrs|ms|miss)\.?$/i
+const initials = (name) => {
+  const words = String(name || '').split(/\s+/).filter(Boolean)
+  const real = words.filter(w => !TITLES.test(w))
+  return (real.length ? real : words).map(p => p[0]).slice(0, 2).join('').toUpperCase()
+}
 
 const selectStyle = {
   border: `1px solid ${BORDER}`, borderRadius: 12, padding: '10px 14px', background: '#fff',
@@ -123,6 +130,9 @@ function CVGeneratorHome() {
   }, [employees, search, department, status])
 
   useEffect(() => { setPage(1) }, [search, department, status])
+  // Back to how the page opens: no search, every department, active employees.
+  const hasActiveFilters = Boolean(search.trim() || department || status !== 'Active')
+  const clearFilters = () => { setSearch(''); setDepartment(''); setStatus('Active') }
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const shown = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
 
@@ -203,6 +213,7 @@ function CVGeneratorHome() {
           </div>
           <StyledSelect value={department} onChange={setDepartment} options={departments} emptyOptionLabel="All departments" style={selectStyle} />
           <StyledSelect value={status} onChange={setStatus} options={statuses} emptyOptionLabel="All statuses" style={selectStyle} />
+          <ClearFilterButton visible={hasActiveFilters} onClick={clearFilters} />
         </div>
 
         {loading ? (

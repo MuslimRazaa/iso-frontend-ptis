@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { API_ENDPOINTS, API_BASE_URL } from '../../config/api';
+import { syncCourseRequests } from '../../utils/courseRequests';
 
 const BASE = '/user/learning-management-system';
 
@@ -24,9 +25,12 @@ const AllLmsCourses = () => {
 
   useEffect(() => { fetchData(); loadPendingRequests(); }, []);
 
-  const loadPendingRequests = () => {
+  const loadPendingRequests = async () => {
     const reqs = JSON.parse(localStorage.getItem(`courseRequests_${userEmail}`) || '[]');
     setPendingRequests(new Set(reqs.map(r => r.courseId)));
+    // Then drop any the admin has since rejected or approved.
+    const current = await syncCourseRequests(userEmail);
+    setPendingRequests(new Set(current.map(r => r.courseId)));
   };
 
   const fetchData = async () => {
