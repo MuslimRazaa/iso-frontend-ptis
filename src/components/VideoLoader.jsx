@@ -6,6 +6,9 @@ import React from 'react'
 import logoVideo from '../assets/logoLoader.mp4'
 
 function VideoLoader({ onLoadingComplete }) {
+  // The intro video takes over from the boot screen (index.html).
+  React.useEffect(() => { window.isoBootDone?.() }, [])
+
   // No hold on the last frame: the app is already loaded underneath, so there is nothing
   // to wait for once the video ends.
   const handleVideoEnd = () => {

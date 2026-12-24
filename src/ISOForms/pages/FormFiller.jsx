@@ -3,7 +3,8 @@ import { PDFDocument } from 'pdf-lib'
 import FormLayoutView from '../components/FormLayoutView'
 import { Link, useNavigate, useParams, useLocation } from 'react-router-dom'
 import API_BASE_URL, { API_ENDPOINTS } from '../../config/api'
-import { Eye } from 'lucide-react'
+import { Eye, Download, Trash2 } from 'lucide-react'
+import { ActionButton, ActionButtons } from '../../components/ActionButton'
 import DynamicField from '../components/DynamicField'
 import TemplatePreviewModal from '../components/TemplatePreviewModal'
 import { isFieldEmpty, signaturesToStamp, nowDateTimeValue, rowOfField, hasContent, serialValues, scoreValues } from '../utils/fieldHelpers'
@@ -837,19 +838,15 @@ function FormFiller() {
                   <span style={{ flex: 1, minWidth: 0, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     📎 {name}
                   </span>
-                  {href && (
-                    <>
-                      <button type="button" className="ghost-btn small" onClick={() => viewAttachment(href, name)}>View</button>
-                      <button type="button" className="primary-btn small" onClick={() => downloadAttachment(href, name)}>Download</button>
-                    </>
-                  )}
-                  <button
-                    type="button"
-                    className="ghost-btn small"
-                    onClick={() => setStoredAttachments(prev => prev.filter((_, i) => i !== index))}
-                  >
-                    Remove
-                  </button>
+                  <ActionButtons>
+                    {href && (
+                      <>
+                        <ActionButton icon={Eye} label="View attachment" onClick={() => viewAttachment(href, name)} />
+                        <ActionButton icon={Download} label="Download attachment" onClick={() => downloadAttachment(href, name)} />
+                      </>
+                    )}
+                    <ActionButton icon={Trash2} label="Remove attachment" onClick={() => setStoredAttachments(prev => prev.filter((_, i) => i !== index))} />
+                  </ActionButtons>
                 </div>
               )
             })}
@@ -862,7 +859,7 @@ function FormFiller() {
                   onChange={(e) => updateAttachment(index, e.target.files[0])}
                   style={{ flex: 1, minWidth: 0, fontSize: 13 }}
                 />
-                <button type="button" className="ghost-btn small" onClick={() => removeAttachment(index)}>Remove</button>
+                <ActionButton icon={Trash2} label="Remove attachment" onClick={() => removeAttachment(index)} />
               </div>
             ))}
           </article>

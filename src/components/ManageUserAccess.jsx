@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { API_ENDPOINTS } from '../config/api';
 import { showToast } from './Toast';
+import { UserCog } from 'lucide-react';
+import { ActionButton } from './ActionButton';
 
 const ManageUserAccess = () => {
   const [employees, setEmployees] = useState([]);
@@ -201,12 +203,7 @@ const ManageUserAccess = () => {
                     )}
                   </td>
                   <td>
-                    <button 
-                      className="assign-btn"
-                      onClick={() => handleAssignRoles(employee)}
-                    >
-                      Assign Roles
-                    </button>
+                    <ActionButton icon={UserCog} label="Assign roles" onClick={() => handleAssignRoles(employee)} />
                   </td>
                 </tr>
               );

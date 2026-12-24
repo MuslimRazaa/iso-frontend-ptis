@@ -8,6 +8,7 @@ import { SEED_TEMPLATES, SEED_VERSION } from '../seedTemplates'
 import { ensureSeeded, getOfflineTemplates, deleteOfflineTemplate } from '../utils/offlineStore'
 import { base64ToBytes } from '../utils/base64'
 import PaginationBar from '../../components/PaginationBar'
+import { ActionButton, ActionButtons } from '../../components/ActionButton'
 import { formatDate } from '../../utils/dateFormat'
 import ClearFilterButton from '../../components/ClearFilterButton'
 import StyledSelect from '../../components/StyledSelect'
@@ -336,7 +337,7 @@ function TemplatesList() {
                 <th style={{ textAlign: 'left', padding: '14px 20px', fontSize: 12, color: '#7a7a8c', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Fields</th>
                 <th style={{ textAlign: 'left', padding: '14px 20px', fontSize: 12, color: '#7a7a8c', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Created By</th>
                 <th style={{ textAlign: 'left', padding: '14px 20px', fontSize: 12, color: '#7a7a8c', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Created</th>
-                <th style={{ textAlign: 'right', padding: '14px 20px', fontSize: 12, color: '#7a7a8c', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Actions</th>
+                <th style={{ textAlign: 'left', padding: '14px 20px', fontSize: 12, color: '#7a7a8c', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -369,53 +370,21 @@ function TemplatesList() {
                     <td style={{ padding: '16px 20px', color: '#595966' }}>{fieldCount} field{fieldCount === 1 ? '' : 's'}</td>
                     <td style={{ padding: '16px 20px', color: '#595966' }}>{creatorOf(t) || '—'}</td>
                     <td style={{ padding: '16px 20px', color: '#595966', whiteSpace: 'nowrap' }}>{formatDate(createdDay(t)) || '—'}</td>
-                    <td style={{ padding: '16px 20px', textAlign: 'right' }}>
-                      <div style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+                    <td style={{ padding: '16px 20px', textAlign: 'left' }}>
+                      <ActionButtons>
                         {/* Eye — preview blank form layout */}
-                        <button
-                          type="button"
-                          title="Preview form layout"
-                          className="ghost-btn small"
-                          onClick={() => setPreviewTemplate(t)}
-                        >
-                          <Eye size={15} />
-                        </button>
+                        <ActionButton icon={Eye} label="Preview form layout" onClick={() => setPreviewTemplate(t)} />
 
                         {/* Admin-only: edit template structure + delete */}
                         {isAdmin && (
                           <>
-                            <button
-                              type="button"
-                              title="Download template PDF"
-                              className="ghost-btn small"
-                              onClick={() => handleDownload(t)}
-                            >
-                              <Download size={15} />
-                            </button>
-                            <button
-                              type="button"
-                              title="Export template (.json) — to import it into another ISO Forms"
-                              className="ghost-btn small"
-                              onClick={() => handleExport(t)}
-                            >
-                              <FileDown size={15} />
-                            </button>
-                            <Link to={`${base}/templates/${t.id}/edit`} style={{ textDecoration: 'none' }}>
-                              <button type="button" title="Edit template" className="ghost-btn small">
-                                <Pencil size={15} />
-                              </button>
-                            </Link>
-                            <button
-                              type="button"
-                              title="Delete template"
-                              className="ghost-btn small"
-                              onClick={() => handleDelete(t.id)}
-                            >
-                              <Trash2 size={15} />
-                            </button>
+                            <ActionButton icon={Download} label="Download template PDF" onClick={() => handleDownload(t)} />
+                            <ActionButton icon={FileDown} label="Export template (.json) — to import it into another ISO Forms" onClick={() => handleExport(t)} />
+                            <ActionButton icon={Pencil} label="Edit template" to={`${base}/templates/${t.id}/edit`} />
+                            <ActionButton icon={Trash2} label="Delete template" onClick={() => handleDelete(t.id)} />
                           </>
                         )}
-                      </div>
+                      </ActionButtons>
                     </td>
                   </tr>
                 )

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { API_BASE_URL } from '../../config/api'
 import { Database, Download, RefreshCw, CheckCircle2, AlertTriangle, HardDriveDownload, Clock } from 'lucide-react'
 import { showToast } from '../../components/Toast'
+import { ActionButton } from '../../components/ActionButton'
 import { formatDateTime } from '../../utils/dateFormat'
 
 const BASE = `${API_BASE_URL}/api/backups`
@@ -172,7 +173,7 @@ function JLRBackups() {
                   <th style={{ padding: '12px 18px' }}>File</th>
                   <th style={{ padding: '12px 18px' }}>Created</th>
                   <th style={{ padding: '12px 18px' }}>Size</th>
-                  <th style={{ padding: '12px 18px', textAlign: 'right' }}>Download</th>
+                  <th style={{ padding: '12px 18px', textAlign: 'left' }}>Download</th>
                 </tr>
               </thead>
               <tbody>
@@ -184,22 +185,10 @@ function JLRBackups() {
                     </td>
                     <td style={{ padding: '11px 18px', color: '#54546a', whiteSpace: 'nowrap' }}>{fmtDate(f.createdAt)}</td>
                     <td style={{ padding: '11px 18px', color: '#54546a', whiteSpace: 'nowrap' }}>{fmtBytes(f.sizeBytes)}</td>
-                    <td style={{ padding: '11px 18px', textAlign: 'right' }}>
-                      <a href={`${BASE}/${encodeURIComponent(f.name)}/download`}
-                        onClick={() => handleDownloadClick(f.name)}
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 14px', borderRadius: 20, background: '#fdf2f3', color: '#d7263d', border: '1px solid #ffd1d8', fontWeight: 600, fontSize: 13, textDecoration: 'none', transition: 'all 0.2s ease' }}
-                        onMouseEnter={e => {
-                          e.currentTarget.style.background = '#ffe3e6'
-                          e.currentTarget.style.borderColor = '#d7263d'
-                          e.currentTarget.style.transform = 'translateY(-2px)'
-                        }}
-                        onMouseLeave={e => {
-                          e.currentTarget.style.background = '#fdf2f3'
-                          e.currentTarget.style.borderColor = '#ffd1d8'
-                          e.currentTarget.style.transform = 'translateY(0)'
-                        }}>
-                        <Download size={14} /> Download
-                      </a>
+                    <td style={{ padding: '11px 18px', textAlign: 'left' }}>
+                      <ActionButton icon={Download} label="Download this backup"
+                        href={`${BASE}/${encodeURIComponent(f.name)}/download`}
+                        onClick={() => handleDownloadClick(f.name)} />
                     </td>
                   </tr>
                 ))}

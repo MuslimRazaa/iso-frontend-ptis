@@ -2,6 +2,8 @@ import React, { useEffect, useState, Suspense, lazy } from 'react'
 import { Link, useNavigate, useParams, useLocation } from 'react-router-dom'
 import { API_ENDPOINTS, API_BASE_URL } from '../../config/api'
 import { showToast } from '../../components/Toast'
+import { Pencil, Copy, Trash2 } from 'lucide-react'
+import { ActionButton, ActionButtons } from '../../components/ActionButton'
 import { getActorId, getActorName } from '../../utils/actorIdentity'
 import { getOfflineTemplate, addOfflineTemplate, updateOfflineTemplate } from '../utils/offlineStore'
 // Both pull in pdfjs-dist (~500KB) to render/parse PDF pages — lazy-loaded
@@ -527,9 +529,11 @@ function TemplateBuilder() {
                 {presetStats(preset).pages} page{presetStats(preset).pages === 1 ? '' : 's'} · {presetStats(preset).filled} location{presetStats(preset).filled === 1 ? '' : 's'} filled
               </span>
               <span className="preset-row-actions" onClick={e => e.stopPropagation()}>
-                <button type="button" onClick={() => openEditor(preset)} className="ghost-btn small">Edit</button>
-                <button type="button" onClick={() => duplicatePreset(preset.id)} className="ghost-btn small" title="A new preset that starts with the same locations">Duplicate</button>
-                <button type="button" onClick={() => removePreset(preset.id)} className="ghost-btn small preset-remove">Remove</button>
+                <ActionButtons>
+                  <ActionButton icon={Pencil} label="Edit preset" onClick={() => openEditor(preset)} />
+                  <ActionButton icon={Copy} label="Duplicate: a new preset that starts with the same locations" onClick={() => duplicatePreset(preset.id)} />
+                  <ActionButton icon={Trash2} label="Remove preset" onClick={() => removePreset(preset.id)} />
+                </ActionButtons>
               </span>
             </div>
           ) : (

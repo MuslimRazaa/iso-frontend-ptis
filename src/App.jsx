@@ -2,6 +2,7 @@ import React, { useState, useEffect, Suspense, lazy } from 'react'
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import Login from './mainScreens/Login'
 import VideoLoader from './components/VideoLoader'
+import LoadingState from './components/LoadingState'
 import { ToastHost, showToast } from './components/Toast'
 import { initModalScrollLock } from './utils/modalScrollLock'
 import ScrollToTop from './components/ScrollToTop'
@@ -168,15 +169,20 @@ const UserLmsHome = lazy(() => import('./UserLMS/UserLmsHome'))
 
 // Shown while a lazy route's chunk is fetched — brief on a warm cache, so it
 // stays minimal rather than a full branded loader (VideoLoader is reserved
-// for the one-time app entry).
+// for the one-time app entry, the boot screen in index.html for the first paint).
 const RouteFallback = () => (
-  <div style={{
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    minHeight: '60vh', color: '#94a3b8', fontSize: 14,
-  }}>
-    Loading…
-  </div>
+  <LoadingState style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '60vh' }} />
 )
+
+// Takes the boot screen (index.html) away once the first page is on screen. It
+// sits in the same Suspense as the routes, so it runs only when the page's code
+// has arrived. The sign-in page takes it away itself, once it knows whether this
+// browser is already signed in.
+function BootReady() {
+  const { pathname } = useLocation()
+  useEffect(() => { if (pathname !== '/') window.isoBootDone?.() }, [pathname])
+  return null
+}
 
 function App() {
   const [showLoader, setShowLoader] = useState(true)
@@ -227,6 +233,7 @@ function App() {
           <WelcomeToast />
           <SsoWatcher />
           <Suspense fallback={<RouteFallback />}>
+          <BootReady />
           <Routes>
             {/* ============================================ */}
             {/* PUBLIC ROUTES                               */}

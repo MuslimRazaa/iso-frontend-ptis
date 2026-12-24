@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Upload, Loader2 } from 'lucide-react'
+import { Upload, Loader2, Pencil, Trash2 } from 'lucide-react'
+import { ActionButton, ActionButtons } from '../../components/ActionButton'
 import { API_ENDPOINTS } from '../../config/api'
 import SearchableSelect from '../../components/SearchableSelect'
 import ClearFilterButton from '../../components/ClearFilterButton'
@@ -522,14 +523,10 @@ function QuestionBank({ defaultTab = 'add' }) {
                             </div>
                           </td>
                           <td>
-                            <div className="table-actions">
-                              <button type="button" className="action-btn edit small" onClick={() => startEditing(question)} title="Edit Question">
-                                Edit
-                              </button>
-                              <button type="button" className="action-btn delete small" onClick={() => removeQuestion(question.id)} title="Delete Question">
-                                Delete
-                              </button>
-                            </div>
+                            <ActionButtons>
+                              <ActionButton icon={Pencil} label="Edit question" onClick={() => startEditing(question)} />
+                              <ActionButton icon={Trash2} label="Delete question" onClick={() => removeQuestion(question.id)} />
+                            </ActionButtons>
                           </td>
                         </tr>
                       )

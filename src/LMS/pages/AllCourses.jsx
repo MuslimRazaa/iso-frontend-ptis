@@ -10,6 +10,7 @@ import StyledSelect from '../../components/StyledSelect'
 import StandardPicker from '../StandardPicker'
 import StyledDatePicker from '../../components/StyledDatePicker'
 import { showToast } from '../../components/Toast'
+import { ActionButton, ActionButtons } from '../../components/ActionButton'
 import { localYmd } from '../../utils/localDate'
 
 const formSelectStyle = {
@@ -500,13 +501,11 @@ function AllCourses() {
                   </div>
                   <div className="all-course-foot">
                     <span className={`status-pill small ${row.status.toLowerCase()}`}>{row.status}</span>
-                    <div className="action-buttons" onClick={(e) => e.stopPropagation()}>
-                      <button className="action-btn edit" onClick={() => startEdit(row)} title="Edit">
-                        <Pencil size={16} />
-                      </button>
-                      <button className="action-btn delete" onClick={() => handleDelete(row.id)} title="Delete">
-                        <Trash2 size={16} />
-                      </button>
+                    <div onClick={(e) => e.stopPropagation()}>
+                      <ActionButtons>
+                        <ActionButton icon={Pencil} label="Edit course" onClick={() => startEdit(row)} />
+                        <ActionButton icon={Trash2} label="Delete course" onClick={() => handleDelete(row.id)} />
+                      </ActionButtons>
                     </div>
                   </div>
                 </div>

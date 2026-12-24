@@ -3,6 +3,7 @@ import { Download, Eye, Pencil, FileText, Search, User, BookOpen, GraduationCap,
 import { API_ENDPOINTS, API_BASE_URL } from '../../config/api'
 import StyledSelect from '../../components/StyledSelect'
 import PaginationBar from '../../components/PaginationBar'
+import { ActionButton, ActionButtons } from '../../components/ActionButton'
 import ClearFilterButton from '../../components/ClearFilterButton'
 import { showToast } from '../../components/Toast'
 import CVPreviewModal, { cvOf, overridesOf, SAMPLE_CV, SAMPLE_EMPLOYEE } from '../components/CVPreviewModal'
@@ -22,10 +23,10 @@ const PAGE_SIZE = 25
 // What each CV holds, shown above the table.
 const CONTENTS = [
   { icon: <User size={16} />, title: 'Contact & Personal Details', text: 'Phone, email, address, father name, date of birth, CNIC, licence and more' },
-  { icon: <BookOpen size={16} />, title: 'Education', text: 'Degrees and qualifications' },
-  { icon: <Award size={16} />, title: 'Training & Certifications', text: 'Each course with its result and certificate' },
+  { icon: <BookOpen size={16} />, title: 'Education', text: 'Qualifications from Training & Competence, with dates' },
+  { icon: <Award size={16} />, title: 'Training & Certifications', text: 'Tests passed and courses from Training & Competence, each with its certificate no.' },
   { icon: <Briefcase size={16} />, title: 'Field Experience', text: 'Inspection jobs, counted by job type' },
-  { icon: <GraduationCap size={16} />, title: 'Training Hours', text: 'Course hours and field hours, with totals' },
+  { icon: <GraduationCap size={16} />, title: 'Training Hours', text: 'Course hours (LMS and Training & Competence credit hours) and field hours, with totals' },
 ]
 
 // The two letters in the box before a name: from the name itself, not a title in front of it ("Mr Hussain Sharif" → HS).
@@ -106,7 +107,7 @@ function CVGeneratorHome() {
         } else action = 'remove'
       }
       fd.append('photoAction', action)
-      const r = await fetch(`${API_BASE_URL}/api/cv-generator/employees/${id}/cv-edit`, { method: 'PUT', body: fd })
+      const r = await fetch(`${API_BASE_URL}/api/cv-generator/employees/${id}/cv-edit`, { method: 'PUT', body: fd, busy: 'Saving the CV…' })
       const j = await r.json().catch(() => ({}))
       if (!r.ok || !j.data) throw new Error(j.error || `Server error ${r.status}`)
       setSavedMap(m => ({ ...m, [id]: j.data }))
@@ -254,17 +255,11 @@ function CVGeneratorHome() {
                       <td>{e.location || '—'}</td>
                       <td><span className={`status-pill small ${String(e.status || 'active').toLowerCase()}`}>{e.status || 'Active'}</span></td>
                       <td>
-                        <div style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
-                          <button type="button" className="ghost-btn small" onClick={() => openCv(e, false)} disabled={opening === e.id} title="Preview CV" aria-label="Preview CV">
-                            <Eye size={15} />
-                          </button>
-                          <button type="button" className="ghost-btn small" onClick={() => openCv(e, true)} disabled={opening === e.id} title="Edit CV" aria-label="Edit CV">
-                            <Pencil size={15} />
-                          </button>
-                          <button type="button" className="ghost-btn small" onClick={() => openCv(e, false, true)} disabled={opening === e.id} title="Download CV as PDF" aria-label="Download CV as PDF">
-                            <Download size={15} />
-                          </button>
-                        </div>
+                        <ActionButtons>
+                          <ActionButton icon={Eye} label="Preview CV" onClick={() => openCv(e, false)} disabled={opening === e.id} />
+                          <ActionButton icon={Pencil} label="Edit CV" onClick={() => openCv(e, true)} disabled={opening === e.id} />
+                          <ActionButton icon={Download} label="Download CV as PDF" onClick={() => openCv(e, false, true)} disabled={opening === e.id} />
+                        </ActionButtons>
                       </td>
                     </tr>
                   ))}

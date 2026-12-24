@@ -1,5 +1,6 @@
 ﻿import React, { useState, useEffect, useRef } from 'react';
-import { Edit2, Trash2, BookOpen, X } from 'lucide-react';
+import { Pencil, Trash2, BookOpen, X } from 'lucide-react';
+import { ActionButton, ActionButtons } from '../../components/ActionButton';
 import { useTheme } from '../contexts/ThemeContext';
 import { API_BASE_URL as HOST_API_BASE_URL } from '../../config/api';
 import PaginationBar from '../../components/PaginationBar';
@@ -482,15 +483,15 @@ const StandardsAdminPage = ({ onBack, showToast, onSaved }) => {
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ backgroundColor: '#f8f9fa', borderBottom: '2px solid #ececf0' }}>
-                  <th style={{ padding: '18px 20px', textAlign: 'center', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>S.No</th>
+                  <th style={{ padding: '18px 20px', textAlign: 'left', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>S.No</th>
                   <th style={{ padding: '18px 20px', textAlign: 'left', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Standard Name</th>
                   <th style={{ padding: '18px 20px', textAlign: 'left', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Short Name</th>
                   <th style={{ padding: '18px 20px', textAlign: 'left', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Total Questions</th>
                   <th style={{ padding: '18px 20px', textAlign: 'left', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Passing Criteria</th>
                   <th style={{ padding: '18px 20px', textAlign: 'left', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Time Limit</th>
-                  <th style={{ padding: '18px 20px', textAlign: 'center', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Negative Marking</th>
-                  <th style={{ padding: '18px 20px', textAlign: 'center', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Practical</th>
-                  <th style={{ padding: '18px 20px', textAlign: 'center', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Actions</th>
+                  <th style={{ padding: '18px 20px', textAlign: 'left', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Negative Marking</th>
+                  <th style={{ padding: '18px 20px', textAlign: 'left', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Practical</th>
+                  <th style={{ padding: '18px 20px', textAlign: 'left', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -515,7 +516,7 @@ const StandardsAdminPage = ({ onBack, showToast, onSaved }) => {
                         onMouseOver={e => e.currentTarget.style.backgroundColor = colors.rowHover}
                         onMouseOut={e => e.currentTarget.style.backgroundColor = isDarkMode ? colors.tableRowBg : colors.cardBg}
                       >
-                        <td style={{ padding: '16px 20px', color: colors.textMuted, textAlign: 'center' }}>{serialNo}</td>
+                        <td style={{ padding: '16px 20px', color: colors.textMuted, textAlign: 'left' }}>{serialNo}</td>
                         <td style={{ padding: '16px 20px', color: colors.text, fontWeight: '500' }}>{standard.Standard_List}</td>
                         <td style={{ padding: '16px 20px', color: colors.text }}>{standard.Short_Name}</td>
                         <td style={{ padding: '16px 20px', color: colors.text }}>
@@ -536,7 +537,7 @@ const StandardsAdminPage = ({ onBack, showToast, onSaved }) => {
                         <td style={{ padding: '16px 20px', color: colors.textMuted, fontFamily: 'monospace', fontSize: '0.95em' }}>
                           {info ? `${info.Hours}h ${info.Minutes}m ${info.Seconds}s` : 'N/A'}
                         </td>
-                        <td style={{ padding: '16px 20px', textAlign: 'center' }}>
+                        <td style={{ padding: '16px 20px', textAlign: 'left' }}>
                           <span style={{
                             backgroundColor: (standard.Negative_Marking === 'Yes' || standard.Negative_Marking === 'yes') ? '#fee' : '#efe',
                             color: (standard.Negative_Marking === 'Yes' || standard.Negative_Marking === 'yes') ? '#c00' : '#060',
@@ -549,7 +550,7 @@ const StandardsAdminPage = ({ onBack, showToast, onSaved }) => {
                             {standard.Negative_Marking === 'Yes' || standard.Negative_Marking === 'yes' ? 'Enabled' : 'Disabled'}
                           </span>
                         </td>
-                        <td style={{ padding: '16px 20px', textAlign: 'center' }}>
+                        <td style={{ padding: '16px 20px', textAlign: 'left' }}>
                           <span style={{
                             backgroundColor: (standard.Practical_Required === 'Yes' || standard.Practical_Required === 'yes') ? '#fee' : '#f1f1f4',
                             color: (standard.Practical_Required === 'Yes' || standard.Practical_Required === 'yes') ? '#c00' : '#8a8a95',
@@ -562,23 +563,11 @@ const StandardsAdminPage = ({ onBack, showToast, onSaved }) => {
                             {standard.Practical_Required === 'Yes' || standard.Practical_Required === 'yes' ? 'Required' : 'Not Required'}
                           </span>
                         </td>
-                        <td style={{ padding: '16px 20px', textAlign: 'center', whiteSpace: 'nowrap' }}>
-<div style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
-                          <button
-                            className="ghost-btn small"
-                            onClick={() => handleEdit(standard)}
-                            title="Edit Standard"
-                          >
-                            <Edit2 size={15} />
-                          </button>
-                          <button
-                            className="ghost-btn small"
-                            onClick={() => handleDelete(standard.Standard_List)}
-                            title="Delete Standard"
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        </div>
+                        <td style={{ padding: '16px 20px', textAlign: 'left', whiteSpace: 'nowrap' }}>
+                        <ActionButtons>
+                          <ActionButton icon={Pencil} label="Edit standard" onClick={() => handleEdit(standard)} />
+                          <ActionButton icon={Trash2} label="Delete standard" onClick={() => handleDelete(standard.Standard_List)} />
+                        </ActionButtons>
 </td>
                       </tr>
                     );

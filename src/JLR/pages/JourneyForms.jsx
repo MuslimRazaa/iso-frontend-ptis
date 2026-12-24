@@ -7,6 +7,7 @@ import StyledSelect from '../../components/StyledSelect'
 import StyledDatePicker from '../../components/StyledDatePicker'
 import ClearFilterButton from '../../components/ClearFilterButton'
 import PaginationBar from '../../components/PaginationBar'
+import { ActionButton, ActionButtons } from '../../components/ActionButton'
 import JourneyFormModal from '../journey/JourneyFormModal'
 
 // Safety Documentation → Journey Management Forms: one per Job Log entry from 1 July 2026 on, newest first. A row opens
@@ -189,19 +190,11 @@ export default function JourneyForms() {
                     </td>
                     {/* The ISO Forms buttons: View (the PDF), Edit (the form, for those who fill it), Download (the PDF) */}
                     <td style={{ ...td, whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}>
-                      <div style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
-                        <a href={`${API_ENDPOINTS.JOB_LOG}/journey/${r.entryId}/pdf`} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>
-                          <button type="button" title="View the form (PDF)" className="ghost-btn small"><Eye size={15} /></button>
-                        </a>
-                        {canFill && (
-                          <button type="button" title="Edit form" className="ghost-btn small" onClick={() => setOpenId(r.entryId)}>
-                            <Pencil size={15} />
-                          </button>
-                        )}
-                        <a href={`${API_ENDPOINTS.JOB_LOG}/journey/${r.entryId}/pdf?download=1`} style={{ textDecoration: 'none' }}>
-                          <button type="button" title="Download PDF" className="ghost-btn small"><Download size={15} /></button>
-                        </a>
-                      </div>
+                      <ActionButtons>
+                        <ActionButton icon={Eye} label="View the form (PDF)" href={`${API_ENDPOINTS.JOB_LOG}/journey/${r.entryId}/pdf`} target="_blank" rel="noreferrer" />
+                        {canFill && <ActionButton icon={Pencil} label="Edit form" onClick={() => setOpenId(r.entryId)} />}
+                        <ActionButton icon={Download} label="Download PDF" href={`${API_ENDPOINTS.JOB_LOG}/journey/${r.entryId}/pdf?download=1`} />
+                      </ActionButtons>
                     </td>
                   </tr>
                 ))}

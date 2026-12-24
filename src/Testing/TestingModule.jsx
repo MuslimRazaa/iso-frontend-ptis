@@ -21,7 +21,7 @@ import {
   Eye,
   EyeOff,
   Plus,
-  Edit2,
+  Pencil,
   Trash2,
   TrendingUp,
   Award,
@@ -61,6 +61,7 @@ import { showToast as showSiteToast } from '../components/Toast';
 import { getActorId, getActorName } from '../utils/actorIdentity';
 import { API_BASE_URL as HOST_API_BASE_URL } from '../config/api';
 import PaginationBar from '../components/PaginationBar';
+import { ActionButton, ActionButtons } from '../components/ActionButton';
 import ClearFilterButton from '../components/ClearFilterButton';
 import AuditLogView from '../components/AuditLogView';
 import StyledSelect from '../components/StyledSelect';
@@ -3702,15 +3703,15 @@ const TestingModule = () => {
                 <table style={commonStyles.table}>
                   <thead>
                     <tr style={{ backgroundColor: '#f8f9fa', borderBottom: '2px solid #ececf0' }}>
-                      <th style={{ padding: '15px', textAlign: 'center', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>S.No</th>
+                      <th style={{ padding: '15px', textAlign: 'left', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>S.No</th>
                       <th style={{ padding: '15px', textAlign: 'left', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Employee ID</th>
                       <th style={{ padding: '15px', textAlign: 'left', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Name</th>
                       <th style={{ padding: '15px', textAlign: 'left', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Standard</th>
-                      <th style={{ padding: '15px', textAlign: 'center', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Score</th>
-                      <th style={{ padding: '15px', textAlign: 'center', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Date</th>
-                      <th style={{ padding: '15px', textAlign: 'center', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Validity</th>
-                      <th style={{ padding: '15px', textAlign: 'center', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Cert Type</th>
-                      <th style={{ padding: '15px', textAlign: 'center', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Actions</th>
+                      <th style={{ padding: '15px', textAlign: 'left', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Score</th>
+                      <th style={{ padding: '15px', textAlign: 'left', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Date</th>
+                      <th style={{ padding: '15px', textAlign: 'left', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Validity</th>
+                      <th style={{ padding: '15px', textAlign: 'left', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Cert Type</th>
+                      <th style={{ padding: '15px', textAlign: 'left', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -3741,11 +3742,11 @@ const TestingModule = () => {
                           boxShadow: tone ? `inset 4px 0 0 ${tone.edge}` : undefined
                         }}
                       >
-                        <td style={{ padding: '15px', color: colors.textMuted, textAlign: 'center' }}>{serialNo}</td>
+                        <td style={{ padding: '15px', color: colors.textMuted, textAlign: 'left' }}>{serialNo}</td>
                         <td style={{ padding: '15px', color: colors.text, fontWeight: '500' }}>{norm(result.ID)}</td>
                         <td style={{ padding: '15px', color: colors.text }}>{norm(result.NAME)}</td>
                         <td style={{ padding: '15px', color: colors.text }}>{norm(result.STANDARD)}</td>
-                        <td style={{ padding: '15px', textAlign: 'center' }}>
+                        <td style={{ padding: '15px', textAlign: 'left' }}>
                           <span style={{
                             backgroundColor: '#e8f5e9',
                             color: '#27ae60', 
@@ -3757,10 +3758,10 @@ const TestingModule = () => {
                             {toPctNumber(result.PERCENTAGE).toFixed(2)}%
                           </span>
                         </td>
-                        <td style={{ padding: '15px', color: colors.textMuted, textAlign: 'center', fontSize: '0.9em' }}>
+                        <td style={{ padding: '15px', color: colors.textMuted, textAlign: 'left', fontSize: '0.9em' }}>
                           {norm(result.DATE)}
                         </td>
-                        <td style={{ padding: '15px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                        <td style={{ padding: '15px', textAlign: 'left', whiteSpace: 'nowrap' }}>
                           {validity ? (() => {
                             const look = {
                               valid:   { bg: '#e8f5e9', fg: '#1a7f4e', dot: '#27ae60', label: 'Valid' },
@@ -3783,7 +3784,7 @@ const TestingModule = () => {
                             );
                           })() : <span style={{ color: colors.textMuted }}>—</span>}
                         </td>
-                        <td style={{ padding: '15px', textAlign: 'center', minWidth: '260px' }}>
+                        <td style={{ padding: '15px', textAlign: 'left', minWidth: '260px' }}>
                           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
                             <StyledSelect
                               value={selectedCertType}
@@ -3868,7 +3869,7 @@ const TestingModule = () => {
                             )}
                           </div>
                         </td>
-                        <td style={{ padding: '15px', textAlign: 'center' }}>
+                        <td style={{ padding: '15px', textAlign: 'left' }}>
                           <button
                             className="ghost-btn small"
                             style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}
@@ -4594,7 +4595,7 @@ const TestingModule = () => {
                                 <td style={commonStyles.td}>{norm(result.NAME)}</td>
                                 <td style={commonStyles.td}>{norm(result.STANDARD)}</td>
                                 <td style={commonStyles.td}>{toPctNumber(result.PERCENTAGE).toFixed(2)}%</td>
-                                <td style={{ ...commonStyles.td, textAlign: 'center' }}>
+                                <td style={{ ...commonStyles.td, textAlign: 'left' }}>
                                   <span style={{
                                     padding: '6px 12px',
                                     borderRadius: '8px',
@@ -5352,7 +5353,7 @@ const TestingModule = () => {
                                 <td style={commonStyles.td}>{norm(result.PASSING_CRITERIA)}</td>
                                 <td style={{
                                   ...commonStyles.td,
-                                  textAlign: 'center'
+                                  textAlign: 'left'
                                 }}>
                                   <span style={{
                                     padding: '6px 12px',
@@ -5367,31 +5368,11 @@ const TestingModule = () => {
                                 </td>
                                 <td style={commonStyles.td}>{norm(result.DATE)}</td>
                                 <td style={commonStyles.td}>
-                                  <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', alignItems: 'center', flexWrap: 'nowrap' }}>
-                                    <button
-                                      className="ghost-btn small"
-                                      onClick={handleDownload}
-                                      disabled={!downloadEnabled}
-                                      title={downloadTitle}
-                                      style={!downloadEnabled ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
-                                    >
-                                      <Download size={15} />
-                                    </button>
-                                    <button
-                                      className="ghost-btn small"
-                                      onClick={handleEditResult}
-                                      title="Edit Test Result"
-                                    >
-                                      <Edit2 size={15} />
-                                    </button>
-                                    <button
-                                      className="ghost-btn small"
-                                      onClick={handleDeleteResult}
-                                      title="Delete Test Result"
-                                    >
-                                      <Trash2 size={15} />
-                                    </button>
-                                  </div>
+                                  <ActionButtons>
+                                    <ActionButton icon={Download} label={downloadTitle} onClick={handleDownload} disabled={!downloadEnabled} />
+                                    <ActionButton icon={Pencil} label="Edit test result" onClick={handleEditResult} />
+                                    <ActionButton icon={Trash2} label="Delete test result" onClick={handleDeleteResult} />
+                                  </ActionButtons>
                                 </td>
                               </tr>
                             );
@@ -6552,8 +6533,8 @@ const TestingModule = () => {
                     <th style={{ padding: '14px 20px', textAlign: 'left', fontWeight: '600', color: colors.text }}>Employee ID</th>
                     <th style={{ padding: '14px 20px', textAlign: 'left', fontWeight: '600', color: colors.text }}>Name</th>
                     <th style={{ padding: '14px 20px', textAlign: 'left', fontWeight: '600', color: colors.text }}>Standard</th>
-                    <th style={{ padding: '14px 20px', textAlign: 'center', fontWeight: '600', color: colors.text }}>Tests Passed</th>
-                    <th style={{ padding: '14px 20px', textAlign: 'center', fontWeight: '600', color: colors.text }}>Practical Status</th>
+                    <th style={{ padding: '14px 20px', textAlign: 'left', fontWeight: '600', color: colors.text }}>Tests Passed</th>
+                    <th style={{ padding: '14px 20px', textAlign: 'left', fontWeight: '600', color: colors.text }}>Practical Status</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -6565,7 +6546,7 @@ const TestingModule = () => {
                       <td style={{ padding: '14px 20px', color: colors.text }}>{emp.empId}</td>
                       <td style={{ padding: '14px 20px', color: colors.text }}>{emp.empName}</td>
                       <td style={{ padding: '14px 20px', color: colors.text, fontWeight: '500' }}>{emp.baseType}</td>
-                      <td style={{ padding: '14px 20px', textAlign: 'center' }}>
+                      <td style={{ padding: '14px 20px', textAlign: 'left' }}>
                         <span style={{
                           padding: '4px 10px',
                           borderRadius: '28px',
@@ -6577,7 +6558,7 @@ const TestingModule = () => {
                           {emp.isSingle ? 'Theory' : 'General + Specific'}
                         </span>
                       </td>
-                      <td style={{ padding: '14px 20px', textAlign: 'center' }}>
+                      <td style={{ padding: '14px 20px', textAlign: 'left' }}>
                         {emp.practical ? (
                           <span style={{
                             padding: '4px 10px',
@@ -6626,14 +6607,14 @@ const TestingModule = () => {
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ backgroundColor: '#f8f9fa', borderBottom: '2px solid #ececf0' }}>
-                  <th style={{ padding: '16px 20px', textAlign: 'center', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>S.No</th>
+                  <th style={{ padding: '16px 20px', textAlign: 'left', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>S.No</th>
                   <th style={{ padding: '16px 20px', textAlign: 'left', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Employee ID</th>
                   <th style={{ padding: '16px 20px', textAlign: 'left', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Name</th>
                   <th style={{ padding: '16px 20px', textAlign: 'left', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Standard</th>
-                  <th style={{ padding: '16px 20px', textAlign: 'center', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Percentage</th>
-                  <th style={{ padding: '16px 20px', textAlign: 'center', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Status</th>
-                  <th style={{ padding: '16px 20px', textAlign: 'center', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Date</th>
-                  <th style={{ padding: '16px 20px', textAlign: 'center', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Actions</th>
+                  <th style={{ padding: '16px 20px', textAlign: 'left', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Percentage</th>
+                  <th style={{ padding: '16px 20px', textAlign: 'left', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Status</th>
+                  <th style={{ padding: '16px 20px', textAlign: 'left', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Date</th>
+                  <th style={{ padding: '16px 20px', textAlign: 'left', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -6649,14 +6630,14 @@ const TestingModule = () => {
                       transition: 'background-color 0.2s',
                       backgroundColor: isDarkMode ? colors.tableRowBg : 'transparent'
                     }}>
-                      <td style={{ padding: '16px 20px', color: colors.textMuted, textAlign: 'center' }}>{serialNo}</td>
+                      <td style={{ padding: '16px 20px', color: colors.textMuted, textAlign: 'left' }}>{serialNo}</td>
                       <td style={{ padding: '16px 20px', color: colors.text }}>{result.ID}</td>
                       <td style={{ padding: '16px 20px', color: colors.text }}>{result.NAME}</td>
                       <td style={{ padding: '16px 20px', color: colors.text }}>{result.STANDARD}</td>
-                      <td style={{ padding: '16px 20px', textAlign: 'center', fontWeight: 'bold', color: colors.text }}>
+                      <td style={{ padding: '16px 20px', textAlign: 'left', fontWeight: 'bold', color: colors.text }}>
                         {result.PERCENTAGE}
                       </td>
-                      <td style={{ padding: '16px 20px', textAlign: 'center' }}>
+                      <td style={{ padding: '16px 20px', textAlign: 'left' }}>
                         <span style={{
                           padding: '6px 12px',
                           borderRadius: '8px',
@@ -6668,35 +6649,15 @@ const TestingModule = () => {
                           {result.STATUS}
                         </span>
                       </td>
-                      <td style={{ padding: '16px 20px', textAlign: 'center', fontSize: '0.9em', color: colors.textMuted }}>
+                      <td style={{ padding: '16px 20px', textAlign: 'left', fontSize: '0.9em', color: colors.textMuted }}>
                         {result.DATE}
                       </td>
-                      <td style={{ padding: '16px 20px', textAlign: 'center' }}>
-                        <div style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
-                          <button
-                            className="ghost-btn small"
-                            onClick={() => downloadPracticalAttachment(result)}
-                            disabled={!hasAttachment}
-                            title={hasAttachment ? 'Download Attachment' : 'No attachment available'}
-                                      style={!hasAttachment ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
-                                    >
-                            <Download size={15} />
-                          </button>
-                          <button
-                            className="ghost-btn small"
-                            onClick={() => handleEdit(result)}
-                            title="Edit Practical Result"
-                          >
-                            <Edit2 size={15} />
-                          </button>
-                          <button
-                            className="ghost-btn small"
-                            onClick={() => handleDelete(result)}
-                            title="Delete Practical Result"
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        </div>
+                      <td style={{ padding: '16px 20px', textAlign: 'left' }}>
+                        <ActionButtons>
+                          <ActionButton icon={Download} label={hasAttachment ? 'Download attachment' : 'No attachment available'} onClick={() => downloadPracticalAttachment(result)} disabled={!hasAttachment} />
+                          <ActionButton icon={Pencil} label="Edit practical result" onClick={() => handleEdit(result)} />
+                          <ActionButton icon={Trash2} label="Delete practical result" onClick={() => handleDelete(result)} />
+                        </ActionButtons>
                       </td>
                     </tr>
                   );
@@ -7143,7 +7104,7 @@ const TestingModule = () => {
                   <tr style={{ backgroundColor: colors.tableHeaderBg, color: 'white' }}>
                     <th style={{ padding: '18px 20px', textAlign: 'left', fontWeight: '600', fontSize: '0.95em', color: '#fff' }}>Employee ID</th>
                     <th style={{ padding: '18px 20px', textAlign: 'left', fontWeight: '600', fontSize: '0.95em', color: '#fff' }}>Employee Name</th>
-                    <th style={{ padding: '18px 20px', textAlign: 'center', fontWeight: '600', fontSize: '0.95em', color: '#fff' }}>Actions</th>
+                    <th style={{ padding: '18px 20px', textAlign: 'left', fontWeight: '600', fontSize: '0.95em', color: '#fff' }}>Actions</th>
                   </tr>
               </thead>
               <tbody>
@@ -7154,23 +7115,11 @@ const TestingModule = () => {
                   }}>
                     <td style={{ padding: '12px', border: `1px solid ${colors.border}`, color: colors.text }}>{employee.ID}</td>
                     <td style={{ padding: '12px', border: `1px solid ${colors.border}`, color: colors.text }}>{employee.Name}</td>
-                    <td style={{ padding: '12px', textAlign: 'center', border: `1px solid ${colors.border}` }}>
-<div style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
-                      <button
-                        className="ghost-btn small"
-                        onClick={() => handleEdit(employee)}
-                        title="Edit Employee"
-                      >
-                        <Edit2 size={15} />
-                      </button>
-                      <button
-                        className="ghost-btn small"
-                        onClick={() => handleDelete(employee.ID)}
-                        title="Delete Employee"
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </div>
+                    <td style={{ padding: '12px', textAlign: 'left', border: `1px solid ${colors.border}` }}>
+                    <ActionButtons>
+                      <ActionButton icon={Pencil} label="Edit employee" onClick={() => handleEdit(employee)} />
+                      <ActionButton icon={Trash2} label="Delete employee" onClick={() => handleDelete(employee.ID)} />
+                    </ActionButtons>
 </td>
                   </tr>
                 ))}

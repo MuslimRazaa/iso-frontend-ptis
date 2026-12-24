@@ -5106,7 +5106,7 @@ body {
 }
 
 .all-records-cell-pdf {
-  text-align: center;
+  text-align: left;
   min-width: 80px;
 }
 
@@ -5834,6 +5834,51 @@ table thead th {
   table thead {
     position: static;
   }
+}
+
+/* ── The site's one action button (components/ActionButton.jsx) ─────────
+   .ghost-btn.small gives the look (white pill, grey border; red border and
+   icon and a small lift on hover); this keeps it the same whether it is a
+   <button>, an app link or a download link, whatever page it sits on. The
+   class is doubled so a page's own `.x .ghost-btn` rules cannot change it.
+   ─────────────────────────────────────────────────────────────────────── */
+.iso-action-btn.iso-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: #ffffff;
+  border: 1px solid #dcdce3;
+  color: #2a2a32;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: none;
+  cursor: pointer;
+  transition: border-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
+}
+.iso-action-btn.iso-action-btn:hover:not(:disabled) {
+  background: #ffffff;
+  border-color: #d7263d;
+  color: #d7263d;
+  box-shadow: none;
+  transform: translateY(-2px);
+}
+.iso-action-btn.iso-action-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+.iso-action-btn svg { flex: none; }
+.iso-action-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
 }
 
 /* The pagination bar sits at the end of the scrolling table box; keep it pinned
