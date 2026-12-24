@@ -1,5 +1,7 @@
 import React, { useState } from 'react'
 import { showToast } from '../../components/Toast'
+import { FileCog, Trash2 } from 'lucide-react'
+import { ActionButton, ActionButtons } from '../../components/ActionButton'
 import { localToday } from '../../utils/localDate'
 import { formatDate } from '../../utils/dateFormat'
 
@@ -238,26 +240,12 @@ function UnprocessedRecords() {
                         </span>
                       </td>
                       <td>
-                        <div className="table-actions">
+                        <ActionButtons>
                           {record.status === 'Pending' && (
-                            <button
-                              type="button"
-                              className="action-btn edit small"
-                              onClick={() => handleProcess(record.id)}
-                              title="Process PDF"
-                            >
-                              Process
-                            </button>
+                            <ActionButton icon={FileCog} label="Process PDF" onClick={() => handleProcess(record.id)} />
                           )}
-                          <button
-                            type="button"
-                            className="action-btn delete small"
-                            onClick={() => handleDelete(record.id)}
-                            title="Delete PDF"
-                          >
-                            Delete
-                          </button>
-                        </div>
+                          <ActionButton icon={Trash2} label="Delete PDF" onClick={() => handleDelete(record.id)} />
+                        </ActionButtons>
                       </td>
                     </tr>
                   )

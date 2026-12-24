@@ -1,6 +1,8 @@
 import React, { useState } from 'react'
 import { showToast } from '../../components/Toast'
 import { formatDate } from '../../utils/dateFormat'
+import { FileText, Pencil, Trash2 } from 'lucide-react'
+import { ActionButton, ActionButtons } from '../../components/ActionButton'
 
 const initialRecords = [
   {
@@ -237,34 +239,13 @@ function AllRecords() {
                     <td className="all-records-cell-customer">{record.customer}</td>
                     <td className="all-records-cell-date-muted">{formatDate(record.lastUpdated)}</td>
                     <td className="all-records-cell-pdf">
-                      <button
-                        type="button"
-                        onClick={() => handleViewPDF(record.fileName)}
-                        className="all-records-pdf-btn"
-                        title="View PDF"
-                      >
-                        📄
-                      </button>
+                      <ActionButton icon={FileText} label="View PDF" onClick={() => handleViewPDF(record.fileName)} />
                     </td>
                     <td className="all-records-cell-actions">
-                      <div className="all-records-actions">
-                        <button
-                          type="button"
-                          className="action-btn edit small"
-                          onClick={() => showToast(`Edit record ${record.id} (demo only)`, 'info')}
-                          title="Edit Record"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          className="action-btn delete small"
-                          onClick={() => handleDelete(record.id)}
-                          title="Delete Record"
-                        >
-                          Delete
-                        </button>
-                      </div>
+                      <ActionButtons>
+                        <ActionButton icon={Pencil} label="Edit record" onClick={() => showToast(`Edit record ${record.id} (demo only)`, 'info')} />
+                        <ActionButton icon={Trash2} label="Delete record" onClick={() => handleDelete(record.id)} />
+                      </ActionButtons>
                     </td>
                   </tr>
                 ))

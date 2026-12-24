@@ -171,7 +171,7 @@ const CourseHistory = () => {
                     <td style={{ padding: '16px 20px' }}>
                       <Badge text={r.overdue ? 'Overdue' : 'Completed'} color={r.overdue ? C.overdue : C.passed} />
                     </td>
-                    <td style={{ padding: '16px 20px', textAlign: 'center', color: C.body, whiteSpace: 'nowrap' }}>{fmtDate(r.date)}</td>
+                    <td style={{ padding: '16px 20px', textAlign: 'left', color: C.body, whiteSpace: 'nowrap' }}>{fmtDate(r.date)}</td>
                   </tr>
                 ))}
               </tbody>

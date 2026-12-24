@@ -1,5 +1,6 @@
-﻿import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Edit2, Trash2, Upload, FileSpreadsheet, Download, X } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { Pencil, Trash2, Upload, FileSpreadsheet, Download, X } from 'lucide-react';
+import { ActionButton, ActionButtons } from '../../components/ActionButton';
 import { useTheme } from '../contexts/ThemeContext';
 import { localToday } from '../../utils/localDate';
 import { API_BASE_URL as HOST_API_BASE_URL } from '../../config/api';
@@ -1039,7 +1040,7 @@ const QuestionsAdminPage = ({ onBack, showToast }) => {
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ backgroundColor: '#f8f9fa', borderBottom: '2px solid #ececf0' }}>
-                <th style={{ padding: '15px', textAlign: 'center', width: '44px', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95', fontWeight: 700 }}>
+                <th style={{ padding: '15px', textAlign: 'left', width: '44px', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95', fontWeight: 700 }}>
                   <input
                     type="checkbox"
                     title="Select all visible questions"
@@ -1052,13 +1053,13 @@ const QuestionsAdminPage = ({ onBack, showToast }) => {
                 <th style={{ padding: '15px', textAlign: 'left', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95', fontWeight: 700 }}>Question</th>
                 <th style={{ padding: '15px', textAlign: 'left', width: '150px', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95', fontWeight: 700 }}>Standard</th>
                 <th style={{ padding: '15px', textAlign: 'left', width: '80px', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95', fontWeight: 700 }}>Answer</th>
-                <th style={{ padding: '15px', textAlign: 'center', width: '180px', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95', fontWeight: 700 }}>Actions</th>
+                <th style={{ padding: '15px', textAlign: 'left', width: '180px', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#8a8a95', fontWeight: 700 }}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {questions.map((question, index) => (
                 <tr key={question.NO} style={{ borderBottom: `1px solid ${colors.border}`, backgroundColor: selectedNos.has(question.NO) ? (isDarkMode ? '#1e3a5f' : '#eff6ff') : 'inherit' }}>
-                  <td style={{ padding: '12px', textAlign: 'center', border: `1px solid ${colors.border}` }}>
+                  <td style={{ padding: '12px', textAlign: 'left', border: `1px solid ${colors.border}` }}>
                     <input
                       type="checkbox"
                       checked={selectedNos.has(question.NO)}
@@ -1079,26 +1080,14 @@ const QuestionsAdminPage = ({ onBack, showToast }) => {
                     </div>
                   </td>
                   <td style={{ padding: '12px', border: `1px solid ${colors.border}`, color: colors.text }}>{question.Standard_List || question.Standard}</td>
-                  <td style={{ padding: '12px', border: `1px solid ${colors.border}`, textAlign: 'center', fontWeight: 'bold', color: '#27ae60' }}>
+                  <td style={{ padding: '12px', border: `1px solid ${colors.border}`, textAlign: 'left', fontWeight: 'bold', color: '#27ae60' }}>
                     {question.Answer}
                   </td>
-                  <td style={{ padding: '12px', textAlign: 'center', border: `1px solid ${colors.border}` }}>
-<div style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
-                    <button
-                      className="ghost-btn small"
-                      onClick={() => handleEdit(question)}
-                      title="Edit Question"
-                    >
-                      <Edit2 size={15} />
-                    </button>
-                    <button
-                      className="ghost-btn small"
-                      onClick={() => handleDelete(question.NO)}
-                      title="Delete Question"
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </div>
+                  <td style={{ padding: '12px', textAlign: 'left', border: `1px solid ${colors.border}` }}>
+                  <ActionButtons>
+                    <ActionButton icon={Pencil} label="Edit question" onClick={() => handleEdit(question)} />
+                    <ActionButton icon={Trash2} label="Delete question" onClick={() => handleDelete(question.NO)} />
+                  </ActionButtons>
 </td>
                 </tr>
               ))}
@@ -1297,7 +1286,7 @@ const QuestionsAdminPage = ({ onBack, showToast }) => {
                     <th style={{ padding: '12px 8px', textAlign: 'left', minWidth: '120px' }}>Option B</th>
                     <th style={{ padding: '12px 8px', textAlign: 'left', minWidth: '120px' }}>Option C</th>
                     <th style={{ padding: '12px 8px', textAlign: 'left', minWidth: '120px' }}>Option D</th>
-                    <th style={{ padding: '12px 8px', textAlign: 'center', minWidth: '80px' }}>Answer</th>
+                    <th style={{ padding: '12px 8px', textAlign: 'left', minWidth: '80px' }}>Answer</th>
                     <th style={{ padding: '12px 8px', textAlign: 'left', minWidth: '120px' }}>Standard</th>
                   </tr>
                 </thead>
@@ -1327,7 +1316,7 @@ const QuestionsAdminPage = ({ onBack, showToast }) => {
                       </td>
                       <td style={{
                         padding: '10px 8px',
-                        textAlign: 'center',
+                        textAlign: 'left',
                         fontWeight: '700',
                         color: '#27ae60'
                       }}>

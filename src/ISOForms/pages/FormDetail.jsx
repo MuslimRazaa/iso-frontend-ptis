@@ -9,7 +9,8 @@ import { isFieldEmpty, signaturesToStamp, nowDateTimeValue } from '../utils/fiel
 import { resolveSignerName, stampSignature } from '../utils/signature'
 import { getOfflineEntry, updateOfflineEntry, deleteOfflineEntry, getOfflineTemplate } from '../utils/offlineStore'
 import { downloadFilledPdf, fillOriginalPdf } from '../pdf/fillOriginalPdf'
-import { X } from 'lucide-react'
+import { X, Eye, Download } from 'lucide-react'
+import { ActionButton, ActionButtons } from '../../components/ActionButton'
 import { PDFDocument } from 'pdf-lib'
 import { base64ToBytes } from '../utils/base64'
 import { pageCountOf, pageKey } from '../utils/formPages'
@@ -698,8 +699,10 @@ function FormDetail() {
                       display is saved instead); Download always saves it. Both go through
                       the file's own bytes, so a cross-origin file or one the server sends
                       as a download still behaves. */}
-                  <button type="button" className="ghost-btn small" onClick={() => viewAttachment(href, name)}>View</button>
-                  <button type="button" className="primary-btn small" onClick={() => downloadAttachment(href, name)}>Download</button>
+                  <ActionButtons>
+                    <ActionButton icon={Eye} label="View attachment" onClick={() => viewAttachment(href, name)} />
+                    <ActionButton icon={Download} label="Download attachment" onClick={() => downloadAttachment(href, name)} />
+                  </ActionButtons>
                 </div>
               ) : (
                 <div

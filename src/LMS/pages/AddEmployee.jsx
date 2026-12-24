@@ -5,6 +5,7 @@ import { API_ENDPOINTS } from '../../config/api'
 import useLmsBase from '../useLmsBase'
 import { Pencil, Trash2 } from 'lucide-react'
 import StyledSelect from '../../components/StyledSelect'
+import { ActionButton, ActionButtons } from '../../components/ActionButton'
 
 const formSelectStyle = {
   border: '1px solid #dcdce3', borderRadius: 14, padding: '12px 14px',
@@ -395,27 +396,13 @@ function AddEmployee() {
                         borderBottom: '1px solid #eee'
                       }}>
                         <span>{dept.name}</span>
-                        <div style={{ display: 'flex', gap: '0.5rem' }}>
-                          <button
-                            type="button"
-                            className="action-btn edit"
-                            onClick={() => {
-                              setManagingItem({ id: dept.id, name: dept.name })
-                              setIsEditingItem(true)
-                            }}
-                            title="Edit"
-                          >
-                            <Pencil size={16} />
-                          </button>
-                          <button
-                            type="button"
-                            className="action-btn delete"
-                            onClick={() => handleDeleteDepartment(dept.id)}
-                            title="Delete"
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </div>
+                        <ActionButtons>
+                          <ActionButton icon={Pencil} label="Edit department" onClick={() => {
+                            setManagingItem({ id: dept.id, name: dept.name })
+                            setIsEditingItem(true)
+                          }} />
+                          <ActionButton icon={Trash2} label="Delete department" onClick={() => handleDeleteDepartment(dept.id)} />
+                        </ActionButtons>
                       </li>
                     ))}
                   </ul>
@@ -487,27 +474,13 @@ function AddEmployee() {
                         borderBottom: '1px solid #eee'
                       }}>
                         <span>{loc.name}</span>
-                        <div style={{ display: 'flex', gap: '0.5rem' }}>
-                          <button
-                            type="button"
-                            className="action-btn edit"
-                            onClick={() => {
-                              setManagingItem({ id: loc.id, name: loc.name })
-                              setIsEditingItem(true)
-                            }}
-                            title="Edit"
-                          >
-                            <Pencil size={16} />
-                          </button>
-                          <button
-                            type="button"
-                            className="action-btn delete"
-                            onClick={() => handleDeleteLocation(loc.id)}
-                            title="Delete"
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </div>
+                        <ActionButtons>
+                          <ActionButton icon={Pencil} label="Edit location" onClick={() => {
+                            setManagingItem({ id: loc.id, name: loc.name })
+                            setIsEditingItem(true)
+                          }} />
+                          <ActionButton icon={Trash2} label="Delete location" onClick={() => handleDeleteLocation(loc.id)} />
+                        </ActionButtons>
                       </li>
                     ))}
                   </ul>

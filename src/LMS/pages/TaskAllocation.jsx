@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Video, FileText, Trash2, Inbox, Info, RotateCcw, Search } from 'lucide-react'
+import { Video, FileText, Trash2, Inbox, Info, RotateCcw, Search, Check, X } from 'lucide-react'
 import { API_ENDPOINTS, API_BASE_URL } from '../../config/api'
 import PaginationBar from '../../components/PaginationBar'
 import ClearFilterButton from '../../components/ClearFilterButton'
@@ -8,6 +8,7 @@ import SearchableSelect from '../../components/SearchableSelect'
 import StyledSelect from '../../components/StyledSelect'
 import StyledDatePicker from '../../components/StyledDatePicker'
 import { showToast } from '../../components/Toast'
+import { ActionButton, ActionButtons } from '../../components/ActionButton'
 import { localToday, localYmd } from '../../utils/localDate'
 import { formatDate as formatDateValue } from '../../utils/dateFormat'
 
@@ -641,22 +642,10 @@ function TaskAllocation() {
                         </span>
                       </td>
                       <td>
-                        <div className="action-buttons">
-                          <button
-                            className="action-btn"
-                            onClick={() => handleReassign(task)}
-                            title="Reassign this course (fresh start)"
-                          >
-                            <RotateCcw size={16} />
-                          </button>
-                          <button
-                            className="action-btn delete"
-                            onClick={() => handleDelete(task.id)}
-                            title="Remove"
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </div>
+                        <ActionButtons>
+                          <ActionButton icon={RotateCcw} label="Reassign this course (fresh start)" onClick={() => handleReassign(task)} />
+                          <ActionButton icon={Trash2} label="Remove this assignment" onClick={() => handleDelete(task.id)} />
+                        </ActionButtons>
                       </td>
                     </tr>
                   )
@@ -727,22 +716,10 @@ function TaskAllocation() {
                       </td>
                       <td>
                         {req.status === 'pending' && (
-                          <div className="action-buttons">
-                            <button
-                              className="primary-btn"
-                              style={{ fontSize: '12px', padding: '6px 14px' }}
-                              onClick={() => openApproveModal(req)}
-                            >
-                              Approve & Assign
-                            </button>
-                            <button
-                              className="ghost-btn"
-                              style={{ fontSize: '12px', padding: '6px 14px' }}
-                              onClick={() => openRejectModal(req)}
-                            >
-                              Reject
-                            </button>
-                          </div>
+                          <ActionButtons>
+                            <ActionButton icon={Check} label="Approve & assign this course" onClick={() => openApproveModal(req)} />
+                            <ActionButton icon={X} label="Reject this request" onClick={() => openRejectModal(req)} />
+                          </ActionButtons>
                         )}
                       </td>
                     </tr>

@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react'
 import axios from 'axios'
-import { Pencil, Trash2 } from 'lucide-react'
+import { Pencil, Trash2, Check, X } from 'lucide-react'
 import { API_ENDPOINTS } from '../../config/api'
 import { showToast } from '../../components/Toast'
+import { ActionButton, ActionButtons } from '../../components/ActionButton'
 
 function CourseCategories() {
   const [categories, setCategories] = useState([])
@@ -175,14 +176,10 @@ function CourseCategories() {
                 </td>
                 <td>—</td>
                 <td>
-                  <div className="action-buttons">
-                    <button className="action-btn save" onClick={handleAdd} title="Save">
-                      ✓
-                    </button>
-                    <button className="action-btn cancel" onClick={cancelEdit} title="Cancel">
-                      ✕
-                    </button>
-                  </div>
+                  <ActionButtons>
+                    <ActionButton icon={Check} label="Save category" onClick={handleAdd} />
+                    <ActionButton icon={X} label="Cancel" onClick={cancelEdit} />
+                  </ActionButtons>
                 </td>
               </tr>
             )}
@@ -214,27 +211,19 @@ function CourseCategories() {
                 </td>
                 <td>{category.courses}</td>
                 <td>
-                  <div className="action-buttons">
+                  <ActionButtons>
                     {editingId === category.id ? (
                       <>
-                        <button className="action-btn save" onClick={() => saveEdit(category.id)} title="Save">
-                          ✓
-                        </button>
-                        <button className="action-btn cancel" onClick={cancelEdit} title="Cancel">
-                          ✕
-                        </button>
+                        <ActionButton icon={Check} label="Save changes" onClick={() => saveEdit(category.id)} />
+                        <ActionButton icon={X} label="Cancel" onClick={cancelEdit} />
                       </>
                     ) : (
                       <>
-                        <button className="action-btn edit" onClick={() => startEdit(category)} title="Edit">
-                          <Pencil size={16} />
-                        </button>
-                        <button className="action-btn delete" onClick={() => handleDelete(category.id)} title="Delete">
-                          <Trash2 size={16} />
-                        </button>
+                        <ActionButton icon={Pencil} label="Edit category" onClick={() => startEdit(category)} />
+                        <ActionButton icon={Trash2} label="Delete category" onClick={() => handleDelete(category.id)} />
                       </>
                     )}
-                  </div>
+                  </ActionButtons>
                 </td>
               </tr>
             ))}

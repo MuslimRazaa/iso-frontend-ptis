@@ -5,6 +5,7 @@ import { API_ENDPOINTS } from '../../config/api'
 import StyledSelect from '../../components/StyledSelect'
 import SearchableSelect from '../../components/SearchableSelect'
 import { showToast } from '../../components/Toast'
+import { ActionButton, ActionButtons } from '../../components/ActionButton'
 import { ModalFrame, ModalField, ModalButtons } from '../../components/FormModalKit'
 
 const timeLimitPresets = [30, 45, 60, 75, 90, 120]
@@ -302,24 +303,10 @@ function SetStandards() {
                     <p className="eyebrow">{standard.short_name}</p>
                     <h4>{standard.standard_name}</h4>
                   </div>
-                  <div style={{ display: 'flex', gap: 4 }}>
-                  <button
-                    className="action-btn edit"
-                    onClick={() => handleEdit(standard)}
-                    title="Edit"
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '1.2rem' }}
-                  >
-                    <Pencil size={16} />
-                  </button>
-                  <button 
-                    className="action-btn delete" 
-                    onClick={() => handleDelete(standard.id)}
-                    title="Delete"
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '1.2rem' }}
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                  </div>
+                  <ActionButtons>
+                    <ActionButton icon={Pencil} label="Edit standard" onClick={() => handleEdit(standard)} />
+                    <ActionButton icon={Trash2} label="Delete standard" onClick={() => handleDelete(standard.id)} />
+                  </ActionButtons>
                 </header>
                 <dl>
                   <div>

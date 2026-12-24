@@ -21,8 +21,9 @@ import { MdOutlineHealthAndSafety } from 'react-icons/md'
 import {
   Plus, RefreshCw, Upload, Trash2, Search, Calendar, AlertTriangle, X,
   ClipboardList, CheckCircle2, Clock, CircleDashed, Pencil, Download, FileSpreadsheet,
-  ChevronRight, ChevronDown, Users, MapPin, Building2, Send, Pause, Play, Truck
+  ChevronRight, ChevronDown, Users, MapPin, Building2, Send, Pause, Play, Truck, CalendarX
 } from 'lucide-react'
+import { ActionButton, ActionButtons } from '../../components/ActionButton'
 import { formatDate } from '../../utils/dateFormat'
 import { RATING_ITEMS, RATING_COLS, RATING_CHOICES, feedbackPercent, ratingTone, percentTone, withRating } from '../../JLR/serviceRatings'
 
@@ -2195,7 +2196,7 @@ function JobLogDescription() {
                       // Drawn as inset shadows, not borders: a collapsed-border table loses its borders
                       // on a stuck header, so the coloured lines vanished while scrolling.
                       boxShadow: `inset 0 -2px 0 ${g.borderColor}, inset -2px 0 0 ${g.borderColor}`,
-                      textAlign: 'center', fontSize: 10, fontWeight: 800,
+                      textAlign: 'left', fontSize: 10, fontWeight: 800,
                       textTransform: 'uppercase', letterSpacing: '0.12em',
                       padding: '8px 12px', whiteSpace: 'nowrap',
                     }}>{g.label}</th>
@@ -2204,7 +2205,7 @@ function JobLogDescription() {
                 {/* Column labels */}
                 <tr>
                   {canBulkDelete && (
-                    <th style={{ minWidth: 38, textAlign: 'center' }}>
+                    <th style={{ minWidth: 38, textAlign: 'left' }}>
                       <input type="checkbox" checked={allOnPageSelected} disabled={!entries.length || bulkDeleting}
                         ref={el => { if (el) el.indeterminate = selectedOnPage.length > 0 && !allOnPageSelected }}
                         onChange={toggleSelectAllOnPage}
@@ -2314,7 +2315,7 @@ function JobLogDescription() {
                         ...(selectedIds.has(entry.id) ? { backgroundColor: '#fff1f3' } : {}),
                       }}>
                         {canBulkDelete && (
-                          <td style={{ textAlign: 'center' }}>
+                          <td style={{ textAlign: 'left' }}>
                             {main && (
                               <input type="checkbox" checked={selectedIds.has(entry.id)} disabled={bulkDeleting}
                                 onChange={() => toggleSelected(entry.id)}
@@ -2323,7 +2324,7 @@ function JobLogDescription() {
                             )}
                           </td>
                         )}
-                        <td style={{ textAlign: 'center' }}>
+                        <td style={{ textAlign: 'left' }}>
                           {main && changes.length > 0 && (
                             <button type="button" onClick={() => toggleRowExpanded(entry.id)}
                               style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#7a7a8c', display: 'flex', alignItems: 'center' }}
@@ -2332,7 +2333,7 @@ function JobLogDescription() {
                             </button>
                           )}
                         </td>
-                        <td className="all-records-cell-id" style={{ fontWeight: 700, color: '#595966', textAlign: 'center' }}>{serial}</td>
+                        <td className="all-records-cell-id" style={{ fontWeight: 700, color: '#595966', textAlign: 'left' }}>{serial}</td>
                         <td className="all-records-cell-date">{rd(entry.entryDate)}</td>
                         <td className="all-records-cell-text" style={{ fontWeight: 600 }}>{rv(entry.client)}</td>
                         <td className="all-records-cell-text">
@@ -2358,12 +2359,12 @@ function JobLogDescription() {
                         <td className="all-records-cell-date">{rd(entry.endDate)}</td>
                         <td className="all-records-cell-text">{rv(entry.vehicleUsed)}</td>
                         <td className="all-records-cell-text">{rv(entry.driver)}</td>
-                        <td className="all-records-cell-text" style={{ textAlign: 'center', fontWeight: 700 }}>{rv(entry.days)}</td>
-                        <td className="all-records-cell-text" style={{ textAlign: 'center', fontWeight: 700 }}>{rv(entry.calculatedDays)}</td>
-                        <td className="all-records-cell-text" style={{ textAlign: 'center' }}>{rv(entry.manPower)}</td>
-                        <td className="all-records-cell-text" style={{ textAlign: 'center' }}>{rv(entry.manHours)}</td>
-                        <td className="all-records-cell-text" style={{ textAlign: 'center' }}>{rv(entry.drivenKm)}</td>
-                        <td className="all-records-cell-text" style={{ textAlign: 'center', fontWeight: 700 }}>{rv(entry.jmps)}</td>
+                        <td className="all-records-cell-text" style={{ textAlign: 'left', fontWeight: 700 }}>{rv(entry.days)}</td>
+                        <td className="all-records-cell-text" style={{ textAlign: 'left', fontWeight: 700 }}>{rv(entry.calculatedDays)}</td>
+                        <td className="all-records-cell-text" style={{ textAlign: 'left' }}>{rv(entry.manPower)}</td>
+                        <td className="all-records-cell-text" style={{ textAlign: 'left' }}>{rv(entry.manHours)}</td>
+                        <td className="all-records-cell-text" style={{ textAlign: 'left' }}>{rv(entry.drivenKm)}</td>
+                        <td className="all-records-cell-text" style={{ textAlign: 'left', fontWeight: 700 }}>{rv(entry.jmps)}</td>
                         <td>
                           <span style={{
                             display: 'inline-block', padding: '2px 8px', borderRadius: 6,
@@ -2377,21 +2378,21 @@ function JobLogDescription() {
                         <td className="all-records-cell-text" style={{ fontSize: 12, color: '#a87800' }}>{rv(entry.consumption)}</td>
                         <td className="all-records-cell-text" style={{ fontSize: 12, color: '#a87800' }}>{rv(entry.gatePass)}</td>
                         <td className="all-records-cell-date">{rd(entry.inventoryReceivingDate)}</td>
-                        <td style={{ textAlign: 'center' }}><YesNoBadge value={entry.tra} /></td>
-                        <td style={{ textAlign: 'center' }}><YesNoBadge value={entry.equipCL} /></td>
-                        <td style={{ textAlign: 'center' }}><YesNoBadge value={entry.vLog} /></td>
-                        <td style={{ textAlign: 'center' }}><YesNoBadge value={entry.tbt} /></td>
-                        <td style={{ textAlign: 'center' }}><YesNoBadge value={entry.rept} /></td>
+                        <td style={{ textAlign: 'left' }}><YesNoBadge value={entry.tra} /></td>
+                        <td style={{ textAlign: 'left' }}><YesNoBadge value={entry.equipCL} /></td>
+                        <td style={{ textAlign: 'left' }}><YesNoBadge value={entry.vLog} /></td>
+                        <td style={{ textAlign: 'left' }}><YesNoBadge value={entry.tbt} /></td>
+                        <td style={{ textAlign: 'left' }}><YesNoBadge value={entry.rept} /></td>
                         <td className="all-records-cell-date">{rd(entry.qhseReceivingDate)}</td>
-                        {RATING_ITEMS.map(i => <td key={i.col} style={{ textAlign: 'center' }}><RatingBadge value={entry[i.col]} /></td>)}
-                        <td style={{ textAlign: 'center' }}><PercentBadge value={feedbackPercent(entry)} /></td>
-                        <td style={{ textAlign: 'center' }}><YesNoBadge value={entry.it} /></td>
+                        {RATING_ITEMS.map(i => <td key={i.col} style={{ textAlign: 'left' }}><RatingBadge value={entry[i.col]} /></td>)}
+                        <td style={{ textAlign: 'left' }}><PercentBadge value={feedbackPercent(entry)} /></td>
+                        <td style={{ textAlign: 'left' }}><YesNoBadge value={entry.it} /></td>
                         <td className="all-records-cell-date">{rd(entry.itReceivingDate)}</td>
-                        <td style={{ textAlign: 'center' }}><YesNoBadge value={entry.exp} /></td>
-                        <td style={{ textAlign: 'center' }}><YesNoBadge value={entry.accounts} /></td>
+                        <td style={{ textAlign: 'left' }}><YesNoBadge value={entry.exp} /></td>
+                        <td style={{ textAlign: 'left' }}><YesNoBadge value={entry.accounts} /></td>
                         <td className="all-records-cell-date">{rd(entry.accountsReceivingDate)}</td>
                         <td className="all-records-cell-date">{rd(entry.invoiceSubmissionDate)}</td>
-                        <td style={{ textAlign: 'center' }}><PaperworkBadge value={paperworkOf(entry)} /></td>
+                        <td style={{ textAlign: 'left' }}><PaperworkBadge value={paperworkOf(entry)} /></td>
                         <td>
                           <StatusBadge value={shownStatus} />
                           {pauseStateOf(entry.pauses, localToday()).now && (
@@ -2435,26 +2436,22 @@ function JobLogDescription() {
                             entry.remark, entry.remarks,
                           ].filter(Boolean).join('\n'))}
                         </td>
-                        <td className="all-records-cell-actions" style={{ textAlign: 'right' }}>
-                          {/* The buttons start from the right: Edit and Delete stay where they are in every row, and Journey (only
-                              some entries have a form) sits to the left of them, so it never moves the others. One line, no wrapping. */}
-                          <div className="all-records-actions" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
-                            {entry.journeyDue && (
-                              <button type="button" className="action-btn small" title="Journey Management Form"
-                                onClick={() => setJourneyEntryId(entry.id)}
-                                style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#fff7ed', color: '#c2410c', border: '1px solid #fed7aa' }}><Truck size={13} /> Journey</button>
-                            )}
+                        <td className="all-records-cell-actions" style={{ textAlign: 'left' }}>
+                          {/* The buttons start from the left: Edit and Delete stay where they are in every row, and Journey (only
+                              some entries have a form) comes after them, so it never moves the others. One line, no wrapping. */}
+                          <ActionButtons>
                             {canAccessAnyJlr ? (
-                              <button type="button" className="action-btn edit small"
-                                onClick={() => openEditModal(entry)} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Pencil size={13} /> Edit</button>
+                              <ActionButton icon={Pencil} label="Edit entry" onClick={() => openEditModal(entry)} />
                             ) : (
                               <span style={{ fontSize: 12, color: '#aaa' }}>View only</span>
                             )}
                             {(isAdminContext || jlrPerms?.full) && (
-                              <button type="button" className="action-btn delete small"
-                                onClick={() => handleDelete(entry.id)} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Trash2 size={13} /> Delete</button>
+                              <ActionButton icon={Trash2} label="Delete entry" onClick={() => handleDelete(entry.id)} />
                             )}
-                          </div>
+                            {entry.journeyDue && (
+                              <ActionButton icon={Truck} label="Journey Management Form" onClick={() => setJourneyEntryId(entry.id)} />
+                            )}
+                          </ActionButtons>
                         </td>
                       </tr>
                     )
@@ -3316,19 +3313,13 @@ function JobLogDescription() {
                         <span style={{ color: '#595966' }}>{c.changeType === 'remove' ? `on the job ${formatDate(c.startDate)} – ${formatDate(c.endDate)}` : `${formatDate(c.startDate)} – ${c.endDate ? formatDate(c.endDate) : 'ongoing'}`}</span>
                         {c.reason && <InfoTooltip text={c.reason} />}
                         {isActiveReplacement && canEdit('operations') && (
-                          <button type="button" className="ghost-btn" onClick={() => endReplacementNow(c)}
-                            style={{ fontSize: 12, padding: '4px 10px' }}
-                            title="Close this replacement's end date to today">
-                            End Replacement
-                          </button>
+                          <ActionButton icon={CalendarX} label="End replacement — close its end date to today" onClick={() => endReplacementNow(c)} />
                         )}
                         {!isActiveReplacement && c.changeType === 'replace' && (
                           <span style={{ fontSize: 11, color: '#9a9aaa', fontWeight: 600 }}>Ended</span>
                         )}
                         {(isAdminContext || jlrPerms?.full) && (
-                          <button type="button" className="action-btn delete small" onClick={() => deleteInspectorChange(c.id)} title="Delete this record entirely">
-                            <Trash2 size={13} />
-                          </button>
+                          <ActionButton icon={Trash2} label="Delete this record entirely" onClick={() => deleteInspectorChange(c.id)} />
                         )}
                       </div>
                       )

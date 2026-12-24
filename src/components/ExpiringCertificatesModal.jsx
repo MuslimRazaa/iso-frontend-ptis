@@ -1,5 +1,6 @@
 import React from 'react'
-import { X } from 'lucide-react'
+import { X, Award } from 'lucide-react'
+import { ActionButton } from './ActionButton'
 
 const pad = (n) => String(n).padStart(2, '0')
 const formatDate = (d) => `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}`
@@ -75,14 +76,7 @@ function ExpiringCertificatesModal({ items, onClose, onOpenCertificate }) {
                   <div style={{ fontSize: 12, color: '#7a7a8c' }}>Valid until {formatDate(e.expiry)}</div>
                 </div>
                 {onOpenCertificate && (
-                  <button
-                    type="button"
-                    className="ghost-btn small"
-                    onClick={() => onOpenCertificate(e)}
-                    title="Open this employee's certificate"
-                  >
-                    Open certificate
-                  </button>
+                  <ActionButton icon={Award} label="Open this employee's certificate" onClick={() => onOpenCertificate(e)} />
                 )}
                 </div>
               </div>

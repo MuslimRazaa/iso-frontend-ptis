@@ -1,0 +1,25 @@
+/* Loaders, the same ones as Premier ERP (erp.ptis.co). The boot screen's own
+   styles live in index.html, so it shows before any of this has loaded. */
+
+/* Full page "in progress" screen (utils/pageBusy.js). Above every modal, under the toasts. */
+#iso-pagebusy{position:fixed;inset:0;z-index:99990;display:none;align-items:center;justify-content:center;background:rgba(14,15,20,.55);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);cursor:progress;font-family:"montserrat","montserrat-fallback",sans-serif;color:#14141C;user-select:none;-webkit-user-select:none}
+#iso-pagebusy.on{display:flex}
+#iso-pagebusy.done{pointer-events:none}
+#iso-pagebusy .pb-box{background:#fff;border-radius:18px;padding:28px 38px;min-width:240px;max-width:min(380px,88vw);text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.28);cursor:default}
+#iso-pagebusy .pb-ring{width:52px;height:52px;margin:0 auto 16px;border-radius:50%;border:5px solid #FFF1F3;border-top-color:#D7263D;animation:isoSpin .8s linear infinite}
+#iso-pagebusy b{display:block;font-size:15px;font-weight:700}
+#iso-pagebusy small{display:block;margin-top:4px;font-size:12px;color:#8A8A95}
+#iso-pagebusy .pb-long{display:none;margin-top:14px;font-size:12px;line-height:1.5}
+#iso-pagebusy.long .pb-long{display:block}
+#iso-pagebusy .pb-btn{margin-top:10px;padding:6px 12px;border:1px solid #ECECF0;border-radius:999px;background:#fff;color:#14141C;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+#iso-pagebusy .pb-btn:hover{background:#F6F6F8}
+
+/* The button that was pressed, until its request is done */
+.iso-btn-busy{cursor:progress!important;pointer-events:none!important;opacity:.75}
+.iso-btn-spin{display:inline-block;flex:none;width:.9em;height:.9em;margin-left:.5em;vertical-align:-.12em;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:isoSpin .7s linear infinite}
+
+/* "Loading…" in place of a list or page while its data comes */
+.iso-loading{color:#8A8A95;padding:14px 0;font-size:13px}
+
+@keyframes isoSpin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#iso-pagebusy .pb-ring,.iso-btn-spin{animation-duration:2s}}

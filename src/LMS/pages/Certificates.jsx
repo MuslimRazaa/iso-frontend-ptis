@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
-import { FileText } from 'lucide-react'
+import { FileText, Eye, Download, Trash2 } from 'lucide-react'
+import { ActionButton, ActionButtons } from '../../components/ActionButton'
 import SearchableSelect from '../../components/SearchableSelect'
 import { showToast } from '../../components/Toast'
 import { localToday } from '../../utils/localDate'
@@ -218,14 +219,10 @@ function Certificates() {
                     </td>
                     <td>
                       {test.hasCertificate ? (
-                        <div className="action-buttons">
-                          <button className="action-btn edit" onClick={() => handleViewCertificate(`/certificates/${test.employeeId}.pdf`)}>
-                            View
-                          </button>
-                          <button className="action-btn save" onClick={() => handleDownloadCertificate(`/certificates/${test.employeeId}.pdf`, test.employeeName)}>
-                            Download
-                          </button>
-                        </div>
+                        <ActionButtons>
+                          <ActionButton icon={Eye} label="View certificate" onClick={() => handleViewCertificate(`/certificates/${test.employeeId}.pdf`)} />
+                          <ActionButton icon={Download} label="Download certificate" onClick={() => handleDownloadCertificate(`/certificates/${test.employeeId}.pdf`, test.employeeName)} />
+                        </ActionButtons>
                       ) : (
                         <button className="primary-btn small" onClick={() => handleGenerateCertificate(test.id)}>
                           Generate
@@ -264,15 +261,9 @@ function Certificates() {
                   <span className="cert-date">Issued: {formatDate(cert.issueDate)}</span>
                 </div>
                 <div className="cert-actions">
-                  <button className="action-btn edit" onClick={() => handleViewCertificate(cert.certificateUrl)}>
-                    View
-                  </button>
-                  <button className="action-btn save" onClick={() => handleDownloadCertificate(cert.certificateUrl, cert.employeeName)}>
-                    Download
-                  </button>
-                  <button className="action-btn delete" onClick={() => handleDeleteCertificate(cert.id)}>
-                    Delete
-                  </button>
+                  <ActionButton icon={Eye} label="View certificate" onClick={() => handleViewCertificate(cert.certificateUrl)} />
+                  <ActionButton icon={Download} label="Download certificate" onClick={() => handleDownloadCertificate(cert.certificateUrl, cert.employeeName)} />
+                  <ActionButton icon={Trash2} label="Delete certificate" onClick={() => handleDeleteCertificate(cert.id)} />
                 </div>
               </article>
             ))}

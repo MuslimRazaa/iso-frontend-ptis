@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Search, Calendar, Trash2, Pencil } from 'lucide-react'
+import { Search, Calendar, Trash2, Pencil, Eye } from 'lucide-react'
 import { API_ENDPOINTS } from '../../config/api'
 import { getCurrentEmployeeId } from '../utils/currentEmployee'
 import { getOfflineEntries, deleteOfflineEntry } from '../utils/offlineStore'
 import PaginationBar from '../../components/PaginationBar'
+import { ActionButton, ActionButtons } from '../../components/ActionButton'
 import ClearFilterButton from '../../components/ClearFilterButton'
 import StyledSelect from '../../components/StyledSelect'
 import SearchableSelect from '../../components/SearchableSelect'
@@ -418,7 +419,7 @@ function FormEntriesList() {
                 <th style={{ textAlign: 'left', padding: '14px 20px', fontSize: 12, color: '#7a7a8c', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Related To</th>
                 <th style={{ textAlign: 'left', padding: '14px 20px', fontSize: 12, color: '#7a7a8c', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Status</th>
                 <th style={{ textAlign: 'left', padding: '14px 20px', fontSize: 12, color: '#7a7a8c', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Submitted</th>
-                <th style={{ textAlign: 'right', padding: '14px 20px', fontSize: 12, color: '#7a7a8c', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Actions</th>
+                <th style={{ textAlign: 'left', padding: '14px 20px', fontSize: 12, color: '#7a7a8c', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -431,29 +432,12 @@ function FormEntriesList() {
                   <td style={{ padding: '16px 20px', color: '#595966' }}>
                     {entry.created_at ? formatDate(entry.created_at) : '—'}
                   </td>
-                  <td style={{ padding: '16px 20px', textAlign: 'right' }}>
-                    <div style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
-                      <Link to={`${base}/entries/${entry.id}${pendingMine ? "?from=pending" : ""}`} style={{ textDecoration: 'none' }}>
-                        <button type="button" className="ghost-btn small">View</button>
-                      </Link>
-                      {canEdit(entry) && (
-                        <Link to={`${base}/entries/${entry.id}/edit`} style={{ textDecoration: 'none' }}>
-                          <button type="button" title="Edit form" className="ghost-btn small">
-                            <Pencil size={15} />
-                          </button>
-                        </Link>
-                      )}
-                      {canDelete(entry) && (
-                        <button
-                          type="button"
-                          title="Delete form"
-                          className="ghost-btn small"
-                          onClick={() => handleDelete(entry)}
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      )}
-                    </div>
+                  <td style={{ padding: '16px 20px', textAlign: 'left' }}>
+                    <ActionButtons>
+                      <ActionButton icon={Eye} label="View form" to={`${base}/entries/${entry.id}${pendingMine ? "?from=pending" : ""}`} />
+                      {canEdit(entry) && <ActionButton icon={Pencil} label="Edit form" to={`${base}/entries/${entry.id}/edit`} />}
+                      {canDelete(entry) && <ActionButton icon={Trash2} label="Delete form" onClick={() => handleDelete(entry)} />}
+                    </ActionButtons>
                   </td>
                 </tr>
               ))}

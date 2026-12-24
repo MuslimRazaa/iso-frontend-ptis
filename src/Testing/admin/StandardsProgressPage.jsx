@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { ClipboardCheck, ChevronDown, ChevronRight, CheckCircle2, XCircle, MinusCircle, AlertTriangle, Download } from 'lucide-react';
+import { ActionButton, ActionButtons } from '../../components/ActionButton';
 import { useTheme } from '../contexts/ThemeContext';
 import { API_BASE_URL as HOST_API_BASE_URL } from '../../config/api';
 import PaginationBar from '../../components/PaginationBar';
@@ -492,21 +493,21 @@ const StandardsProgressPage = ({ showToast }) => {
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ backgroundColor: '#f8f9fa', borderBottom: '2px solid #ececf0' }}>
-                <th style={{ ...th, textAlign: 'center' }}>S.No</th>
+                <th style={{ ...th, textAlign: 'left' }}>S.No</th>
                 <th style={{ ...th, textAlign: 'left' }}>Employee ID</th>
                 <th style={{ ...th, textAlign: 'left' }}>Employee Name</th>
                 {view === 'untested' ? (
                   <th style={{ ...th, textAlign: 'left' }}>Designation</th>
                 ) : view === 'employee' ? (<>
-                  <th style={{ ...th, textAlign: 'center' }}>Attempted</th>
-                  <th style={{ ...th, textAlign: 'center' }}>Passed</th>
-                  <th style={{ ...th, textAlign: 'center' }}>Expired</th>
-                  <th style={{ ...th, textAlign: 'center' }}>Not Passed Yet</th>
-                  <th style={{ ...th, textAlign: 'center' }}>Not Attempted</th>
-                  <th style={{ ...th, textAlign: 'center' }}>Actions</th>
+                  <th style={{ ...th, textAlign: 'left' }}>Attempted</th>
+                  <th style={{ ...th, textAlign: 'left' }}>Passed</th>
+                  <th style={{ ...th, textAlign: 'left' }}>Expired</th>
+                  <th style={{ ...th, textAlign: 'left' }}>Not Passed Yet</th>
+                  <th style={{ ...th, textAlign: 'left' }}>Not Attempted</th>
+                  <th style={{ ...th, textAlign: 'left' }}>Actions</th>
                 </>) : (<>
-                  <th style={{ ...th, textAlign: 'center' }}>Status</th>
-                  <th style={{ ...th, textAlign: 'center' }}>Attempts</th>
+                  <th style={{ ...th, textAlign: 'left' }}>Status</th>
+                  <th style={{ ...th, textAlign: 'left' }}>Attempts</th>
                   <th style={{ ...th, textAlign: 'left' }}>Last Result</th>
                   <th style={{ ...th, textAlign: 'left' }}>Validity</th>
                 </>)}
@@ -520,7 +521,7 @@ const StandardsProgressPage = ({ showToast }) => {
                   style={{ borderBottom: `1px solid ${colors.border}`, transition: 'background-color 0.2s ease', backgroundColor: rowBg }}
                   onMouseOver={(e) => { e.currentTarget.style.backgroundColor = colors.rowHover; }}
                   onMouseOut={(e) => { e.currentTarget.style.backgroundColor = rowBg; }}>
-                  <td style={{ padding: '16px 20px', color: colors.textMuted, textAlign: 'center' }}>{(page - 1) * PAGE_SIZE + i + 1}</td>
+                  <td style={{ padding: '16px 20px', color: colors.textMuted, textAlign: 'left' }}>{(page - 1) * PAGE_SIZE + i + 1}</td>
                   <td style={{ padding: '16px 20px', color: colors.text }}>{r.id}</td>
                   <td style={{ padding: '16px 20px', color: colors.text, fontWeight: 500 }}>{r.name || '—'}</td>
                   <td style={{ padding: '16px 20px', color: colors.textMuted }}>{r.designation || '—'}</td>
@@ -534,26 +535,22 @@ const StandardsProgressPage = ({ showToast }) => {
                       style={{ borderBottom: `1px solid ${colors.border}`, transition: 'background-color 0.2s ease', backgroundColor: rowBg, cursor: 'pointer' }}
                       onMouseOver={(e) => { e.currentTarget.style.backgroundColor = colors.rowHover; }}
                       onMouseOut={(e) => { e.currentTarget.style.backgroundColor = rowBg; }}>
-                      <td style={{ padding: '16px 20px', color: colors.textMuted, textAlign: 'center' }}>{(page - 1) * PAGE_SIZE + i + 1}</td>
+                      <td style={{ padding: '16px 20px', color: colors.textMuted, textAlign: 'left' }}>{(page - 1) * PAGE_SIZE + i + 1}</td>
                       <td style={{ padding: '16px 20px', color: colors.text }}>{p.id}</td>
                       <td style={{ padding: '16px 20px', color: colors.text, fontWeight: 500 }}>{p.name || '—'}</td>
-                      <td style={{ padding: '16px 20px', textAlign: 'center', color: colors.text, fontWeight: 600 }}>{p.attempted}</td>
-                      <td style={{ padding: '16px 20px', textAlign: 'center' }}><Pill tone="passed">{p.passed.length}</Pill></td>
-                      <td style={{ padding: '16px 20px', textAlign: 'center' }}><Pill tone={p.expired.length ? 'expired' : 'notAttempted'}>{p.expired.length}</Pill></td>
-                      <td style={{ padding: '16px 20px', textAlign: 'center' }}><Pill tone={p.notPassed.length ? 'notPassed' : 'notAttempted'}>{p.notPassed.length}</Pill></td>
-                      <td style={{ padding: '16px 20px', textAlign: 'center' }}><Pill tone="notAttempted">{p.notAttempted.length}</Pill></td>
-                      <td style={{ padding: '16px 20px', textAlign: 'center' }}>
-                        <div style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
-                          <button type="button" className="ghost-btn small" title={open ? 'Hide details' : 'Show details'}
-                            onClick={(e) => { e.stopPropagation(); setOpenId(open ? '' : p.id); }}>
-                            {open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-                          </button>
-                          <button type="button" className="ghost-btn small" disabled={Boolean(pdfBusy)}
-                            title={pdfBusy === `emp:${p.id}` ? 'Preparing the PDF…' : 'Download this employee\'s progress as a PDF'}
-                            onClick={(e) => { e.stopPropagation(); downloadEmployee(p); }}>
-                            <Download size={15} />
-                          </button>
-                        </div>
+                      <td style={{ padding: '16px 20px', textAlign: 'left', color: colors.text, fontWeight: 600 }}>{p.attempted}</td>
+                      <td style={{ padding: '16px 20px', textAlign: 'left' }}><Pill tone="passed">{p.passed.length}</Pill></td>
+                      <td style={{ padding: '16px 20px', textAlign: 'left' }}><Pill tone={p.expired.length ? 'expired' : 'notAttempted'}>{p.expired.length}</Pill></td>
+                      <td style={{ padding: '16px 20px', textAlign: 'left' }}><Pill tone={p.notPassed.length ? 'notPassed' : 'notAttempted'}>{p.notPassed.length}</Pill></td>
+                      <td style={{ padding: '16px 20px', textAlign: 'left' }}><Pill tone="notAttempted">{p.notAttempted.length}</Pill></td>
+                      <td style={{ padding: '16px 20px', textAlign: 'left' }}>
+                        <ActionButtons>
+                          <ActionButton icon={open ? ChevronDown : ChevronRight} label={open ? 'Hide details' : 'Show details'}
+                            onClick={(e) => { e.stopPropagation(); setOpenId(open ? '' : p.id); }} />
+                          <ActionButton icon={Download} disabled={Boolean(pdfBusy)}
+                            label={pdfBusy === `emp:${p.id}` ? 'Preparing the PDF…' : 'Download this employee\'s progress as a PDF'}
+                            onClick={(e) => { e.stopPropagation(); downloadEmployee(p); }} />
+                        </ActionButtons>
                       </td>
                     </tr>
                     {open && <tr style={{ borderBottom: `1px solid ${colors.border}` }}><td colSpan={9} style={{ padding: 0 }}>{detail(p)}</td></tr>}
@@ -564,11 +561,11 @@ const StandardsProgressPage = ({ showToast }) => {
                   style={{ borderBottom: `1px solid ${colors.border}`, transition: 'background-color 0.2s ease', backgroundColor: rowBg }}
                   onMouseOver={(e) => { e.currentTarget.style.backgroundColor = colors.rowHover; }}
                   onMouseOut={(e) => { e.currentTarget.style.backgroundColor = rowBg; }}>
-                  <td style={{ padding: '16px 20px', color: colors.textMuted, textAlign: 'center' }}>{(page - 1) * PAGE_SIZE + i + 1}</td>
+                  <td style={{ padding: '16px 20px', color: colors.textMuted, textAlign: 'left' }}>{(page - 1) * PAGE_SIZE + i + 1}</td>
                   <td style={{ padding: '16px 20px', color: colors.text }}>{r.id}</td>
                   <td style={{ padding: '16px 20px', color: colors.text, fontWeight: 500 }}>{r.name || '—'}</td>
-                  <td style={{ padding: '16px 20px', textAlign: 'center' }}><Pill tone={r.state}>{TONES[r.state].label}</Pill></td>
-                  <td style={{ padding: '16px 20px', textAlign: 'center', color: colors.text, fontWeight: 600 }}>{r.rec ? r.rec.attempts : 0}</td>
+                  <td style={{ padding: '16px 20px', textAlign: 'left' }}><Pill tone={r.state}>{TONES[r.state].label}</Pill></td>
+                  <td style={{ padding: '16px 20px', textAlign: 'left', color: colors.text, fontWeight: 600 }}>{r.rec ? r.rec.attempts : 0}</td>
                   <td style={{ padding: '16px 20px', color: colors.textMuted, fontSize: '0.95em' }}>
                     {r.rec ? `${r.rec.last.status}${r.rec.last.pct ? ` ${r.rec.last.pct}` : ''} · ${r.rec.last.date}` : '—'}
                   </td>

@@ -1,21 +1,25 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { X, Download, Pencil, Plus, Trash2, Save, Upload } from 'lucide-react'
 import ptisLogo from '/ptisLogo.png'
+import { busyRun } from '../../utils/pageBusy'
 
 // The CV of one employee, laid out as the company's CV (Format B with Training Hours): A4 pages with a grey column on
-// the left (photo, contact, personal details) and the CV on the right — Education and Training & Certifications first,
-// then Field Experience and Training Hours, on page 1 as far as there is room and otherwise on page 2 (a CV that fits
-// on one page has no page 2). Operation, Calibration and QHSE CVs show every section; other departments' CVs leave
+// the left (photo, contact, personal details) and the CV on the right — Education, Training & Certifications, Field
+// Experience and Training Hours, one after the other, on as many pages as they take (a CV that fits on one page has no
+// page 2). A section that does not fit in the room left on a page goes to the next page whole; of Training Hours only
+// the part that does not fit (such as the field training table) goes, and the rest of it stays (see paginate).
+// Operation, Calibration and QHSE CVs show every section; other departments' CVs leave
 // out the empty sections of the CV column (see showsAllSections). The photo, contact and personal details are always
 // shown.
 //
 // It opens to read; "Edit" turns every value into a box in its place: what came from the records can be corrected or
 // filled in, every list takes extra rows, Personal Details takes extra fields, and whole extra sections can be added.
 // Linked so far: the name, designation, location, photo (the ERP's employee files), contact and personal details,
-// training & certifications, field
-// experience and field training hours (the Job Log), course training hours (the LMS, and the Courses of the ERP's
-// Training & Competence, each with its start and end date) and Education (the Qualifications of Training &
-// Competence). A saved edit is kept on the server (the page does the saving: onSave).
+// Training & Certifications (the tests passed and the Courses of the ERP's Training & Competence, each as "Passed" with
+// the certificate no.), field experience and field training hours (the Job
+// Log), course training hours (the LMS courses and the Training & Competence courses with their credit hours, each with
+// its start and end date) and Education (the Qualifications of Training & Competence). A saved edit is kept on the
+// server (the page does the saving: onSave).
 
 const BRAND = '#d32f2f'
 const ORANGE = '#f2a31b'
@@ -33,10 +37,9 @@ const VIEWER_PAD = 14         // grey space round the pages in the modal
 const MAIN_W = PAGE_W - SIDE_W - 48 - 44   // the CV column: the page less the grey column and the main column's side padding
 // The room on a page for its content: the page less the main column's top and bottom padding and the footer.
 const PAGE_ROOM = PAGE_H - (34 + 26) - 48 - 6
-// The PDF's pictures: the page at PDF_SCALE x its screen size, as a JPEG of PDF_QUALITY. Lower is a smaller file.
-const PDF_SCALE = 1.6
-const PDF_QUALITY = 0.8
-const MAX_ZOOM = 1.15         // the most the pages are zoomed on screen (the modal is made just wide enough for it)
+// Training Hours: with more courses than this, the course table takes the whole width (one line a course).
+const WIDE_AFTER = 4
+const MAX_ZOOM = 1.15        // the most the pages are zoomed on screen (the modal is made just wide enough for it)
 // The site's own font (src/assets/style.css), so the CV and its PDF read like the rest of the system.
 const FONT = '"montserrat", "montserrat-fallback", sans-serif'
 
@@ -48,9 +51,9 @@ const PERSONAL = [
 // The lists of the CV: a new row's boxes, and what an empty list says it will be filled from.
 const LISTS = {
   education:      { blank: { degree: '', year: '', institute: '', grade: '', start: '', end: '' }, from: 'Qualifications from Training & Competence' },
-  certifications: { blank: { course: '', certificate: '', status: '' }, from: 'Test results and certificates from Testing & Certification' },
+  certifications: { blank: { course: '', status: '', certificate: '' }, from:'Tests passed in Testing & Certification, and courses from Training & Competence' },
   jobs:           { blank: { type: '', count: '' }, from: 'Jobs from the Job Log, counted by type' },
-  courseHours:    { blank: { course: '', hours: '', start: '', end: '' }, from: 'Hours of each LMS course and Training & Competence course' },
+  courseHours:    { blank: { course: '', hours: '', start: '', end: '' }, from: 'Hours of each LMS course and credit hours of each Training & Competence course' },
   fieldHours:     { blank: { type: '', hours: '' }, from: 'Field hours from the Job Log, by job type' },
 }
 
@@ -81,6 +84,8 @@ export const showsAllSections = (department) => {
 }
 // "Passed", "Passed (92%)" are passes; anything else (In Progress, Failed, …) is shown in red.
 const passed = (s) => /^\s*pass/i.test(String(s || ''))
+// The CV says only "Passed", not the percentage — also on a CV saved when it still said "Passed (92%)".
+const noPercent = (s) => String(s || '').replace(/\s*\(\s*[\d.]+\s*%\s*\)/g, '')
 
 // The photo cut to the frame's shape (filling it, from the top centre) at up to `width` px across, as a JPEG data URL.
 // Drawn from the original, so it is as sharp as the file is. '' if the picture cannot be read.
@@ -210,11 +215,12 @@ function recordsCv(e, p) {
     personalExtra: [],
     // Qualifications from the ERP's Training & Competence.
     education: Array.isArray(p.education) ? p.education.map(q => ({ degree: q.degree || '', year: '', institute: q.institute || q.provider || '', grade: '', start: cvDate(q.start), end: cvDate(q.end) })) : [],
-    certifications: Array.isArray(p.certifications) ? p.certifications.map(c => ({ course: c.course || '', certificate: c.certificate || '', status: c.status || '' })) : [],
+    // The tests passed and the Courses of the ERP's Training & Competence, alike: "Passed" and the certificate no.
+    certifications: Array.isArray(p.certifications) ? p.certifications.map(c => ({ course: c.course || '', status: c.status || '', certificate: c.certificate || '' })) : [],
     // The number of jobs, from the Job Log: not the types added up, since a job of two types is in both.
     jobsTotal: p.fieldExperience && p.fieldExperience.total ? String(p.fieldExperience.total) : '',
     jobs: p.fieldExperience && Array.isArray(p.fieldExperience.types) ? p.fieldExperience.types.map(t => ({ type: t.type || '', count: String(t.count ?? '') })) : [],
-    // The LMS courses and the Training & Competence courses, each with its start and end date.
+    // The LMS courses and the Training & Competence courses (credit hours), each with its start and end date.
     courseHours: Array.isArray(p.courseHours) ? p.courseHours.map(c => ({ course: c.course || '', hours: String(c.hours ?? ''), start: cvDate(c.start), end: cvDate(c.end) })) : [],
     fieldHours: p.fieldExperience && Array.isArray(p.fieldExperience.fieldHours) ? p.fieldExperience.fieldHours.map(f => ({ type: f.type || '', hours: String(f.hours ?? '') })) : [],
     extraSections: [],
@@ -230,17 +236,15 @@ export const SAMPLE_CV = {
   personal: { fatherName: 'Muhammad Raza', dob: '12-Mar-1992', gender: 'Male', nationality: 'Pakistani', maritalStatus: 'Married', cnic: '42101-1234567-1', licence: 'LTV – Valid till 05-Aug-2028' },
   personalExtra: [],
   education: [
-    { degree: 'B.Tech (Hons) – Mechanical Technology', year: '2014', institute: 'NED University of Engineering & Technology, Karachi', grade: 'CGPA 3.2 / 4.0' },
-    { degree: 'Intermediate – Pre-Engineering', year: '2010', institute: 'Government Degree Science College, Karachi', grade: 'Grade A' },
+    { degree: 'B.Tech (Hons) – Mechanical Technology', institute: 'NED University of Engineering & Technology, Karachi', grade: 'CGPA 3.2 / 4.0', start: '01-Sep-2010', end: '30-Jun-2014' },
+    { degree: 'Intermediate – Pre-Engineering', institute: 'Government Degree Science College, Karachi', grade: 'Grade A', start: '15-Aug-2008', end: '30-Jun-2010' },
   ],
   certifications: [
-    { course: 'Drill String Inspection – DS-1 CAT III-V', certificate: 'DS-1 Drill Stem Inspector', status: 'Passed (92%)' },
-    { course: 'Magnetic Particle Inspection', certificate: 'MT Level II – ASNT SNT-TC-1A', status: 'Passed (88%)' },
-    { course: 'Ultrasonic Thickness Measurement', certificate: 'UT Thickness Level I', status: 'Passed (85%)' },
-    { course: 'OCTG Inspection – API 5CT', certificate: 'OCTG Inspection Practitioner', status: 'Passed (90%)' },
-    { course: 'H2S Awareness', certificate: 'H2S Awareness Certificate', status: 'Passed' },
-    { course: 'HSE Induction', certificate: 'HSE Induction Certificate', status: 'Passed' },
-    { course: 'First Aid & CPR', certificate: 'Certificate pending', status: 'In Progress' },
+    { course: 'Drill String Inspection – DS-1 CAT III-V', status: 'Passed', certificate: 'PTIS-DS1-0457' },
+    { course: 'Magnetic Particle Inspection', status: 'Passed', certificate: 'PTIS-MPI-0457' },
+    { course: 'OCTG Inspection – API 5CT', status: 'Passed', certificate: '' },
+    { course: 'H2S Awareness', status: 'Passed', certificate: 'H2S-1182' },
+    { course: 'First Aid & CPR', status: 'Passed', certificate: 'FA-0931' },
   ],
   jobs: [
     { type: 'Drill Pipe Inspection', count: '46' }, { type: 'Drill Collars / BHA Inspection', count: '38' },
@@ -248,9 +252,11 @@ export const SAMPLE_CV = {
     { type: 'Lifting Equipment Inspection', count: '9' }, { type: 'Thread Gauging', count: '7' },
   ],
   courseHours: [
-    { course: 'Drill String Inspection – DS-1 CAT III-V', hours: '24' }, { course: 'Magnetic Particle Inspection', hours: '40' },
-    { course: 'Ultrasonic Thickness Measurement', hours: '16' }, { course: 'OCTG Inspection – API 5CT', hours: '20' },
-    { course: 'H2S Awareness', hours: '8' }, { course: 'HSE Induction', hours: '8' }, { course: 'First Aid & CPR', hours: '8' },
+    { course: 'Ultrasonic Thickness Measurement', hours: '16', start: '02-Sep-2024', end: '10-Sep-2024' },
+    { course: 'OCTG Inspection – API 5CT', hours: '20', start: '05-Feb-2024', end: '14-Feb-2024' },
+    { course: 'H2S Awareness', hours: '8', start: '10-Jan-2024', end: '11-Jan-2024' },
+    { course: 'First Aid & CPR', hours: '12', start: '15-Nov-2023', end: '16-Nov-2023' },
+    { course: 'HSE Induction', hours: '8', start: '03-Jan-2022', end: '04-Jan-2022' },
   ],
   fieldHours: [
     { type: 'Drill Pipe Inspection', hours: '184' }, { type: 'Drill Collars / BHA Inspection', hours: '152' },
@@ -306,7 +312,30 @@ const Rule = () => (
     <div style={{ width: 80, height: 3, background: ORANGE }} />
   </div>
 )
-const Empty = ({ children }) => <div style={{ fontSize: 12, color: EMPTY, fontStyle: 'italic', padding: '6px 0' }}>{children}</div>
+// One line that never runs past its box: its font is made smaller, down to `min` px, until it fits. What is inside
+// sizes itself in `em`, so it all shrinks together. Measured again once the fonts have loaded (they change widths).
+// Font size rather than a zoom or transform, so the PDF (cvPdf.js, which writes each word at its laid-out size) matches.
+function Fit({ size, min = 6, style, children }) {
+  const ref = useRef(null)
+  const [px, setPx] = useState(size)
+  const [, setFontsReady] = useState(false)
+  useEffect(() => {
+    let live = true
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (live) setFontsReady(true) })
+    return () => { live = false }
+  }, [])
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    let f = size
+    el.style.fontSize = `${f}px`
+    while (f > min && el.scrollWidth > el.clientWidth + 0.5) { f -= 0.5; el.style.fontSize = `${f}px` }
+    setPx(f)
+  })
+  return <div ref={ref} style={{ ...style, fontSize: px, whiteSpace: 'nowrap', overflow: 'hidden', minWidth: 0 }}>{children}</div>
+}
+
+const Empty = ({ children }) =><div style={{ fontSize: 12, color: EMPTY, fontStyle: 'italic', padding: '6px 0' }}>{children}</div>
 
 // One A4 page: the grey column with its red bar on top, and the main column with the footer at the bottom.
 // `pageRef` is what the PDF is made from; `flat` drops the shadow while it is.
@@ -316,18 +345,81 @@ const Page = ({ side, children, n, of, generated, pageRef, flat }) => (
       <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 14, background: BRAND }} />
       <div style={{ paddingTop: 44 }}>{side}</div>
     </div>
-    <div style={{ flex: 1, minWidth: 0, padding: '34px 44px 26px 48px', display: 'flex', flexDirection: 'column', boxSizing: 'border-box' }}>
-      <div style={{ flex: 1 }}>{children}</div>
-      <div style={{ marginTop: 28, paddingTop: 8, borderTop: `1px solid ${RULE}`, display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 9, color: LIGHT, whiteSpace: 'nowrap' }}>
+    {/* The main column keeps its side margins: a long word breaks onto the next line rather than running past them. */}
+    <div style={{ flex: 1, minWidth: 0, padding: '34px 44px 26px 48px', display: 'flex', flexDirection: 'column', boxSizing: 'border-box', overflowWrap: 'break-word' }}>
+      <div style={{ flex: 1, minWidth: 0 }}>{children}</div>
+      <Fit size={9} style={{ marginTop: 28, paddingTop: 8, borderTop: `1px solid ${RULE}`, display: 'flex', justifyContent: 'space-between', gap: 12, color: LIGHT }}>
         <span>{COMPANY} &nbsp;|&nbsp; Confidential – personal data &nbsp;|&nbsp; Generated {generated}</span>
         <span>Page {n} of {of}</span>
-      </div>
+      </Fit>
     </div>
   </div>
 )
 
 // The file name of a downloaded CV: "CV - Ahmed Raza (EMP-0457).pdf".
 const fileNameOf = (name, code) => `CV - ${String(name || 'Employee').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim()}${code ? ` (${String(code).replace(/[\\/:*?"<>|]+/g, '-')})` : ''}.pdf`
+
+// The heights of the pieces of the CV column, laid out unseen (the [data-piece] boxes): { key: { h, rows: [[top,
+// bottom] of each row] } }, in px from the top of the piece. offsetTop and offsetHeight are the sizes as laid out,
+// whatever zoom or transform is on the screen.
+function measurePieces(box) {
+  const within = (el, root) => { let y = 0; while (el && el !== root) { y += el.offsetTop; el = el.offsetParent } return y }
+  const m = {}
+  for (const el of box.querySelectorAll('[data-piece]')) {
+    const rows = [...el.querySelectorAll('[data-row]')].map(r => { const top = within(r, el); return [top, top + r.offsetHeight] })
+    m[el.dataset.piece] = { h: el.offsetHeight, rows }
+  }
+  return m
+}
+
+// The pieces of the CV column on pages, in order: [[{ key, a, b }, …] a page, …] (rows a to b of a piece).
+// `room1` / `roomN`: the height there is for them on page 1 and on each page after it.
+// A piece goes where the last one ended if it fits in the room left; otherwise it starts the next page, whole, and
+// what is already on the page stays there. Only a piece longer than a whole page is split: as many of its rows as fit,
+// then the rest at the top of the next page (a table with its column titles again); a row is never cut. A piece kept with the
+// next one (the heading of Training Hours) only stays where it is when that one — or, if that one is split, its first
+// row — fits after it.
+const SAFETY = 4   // px kept free at the foot of each page, against rounding
+function paginate(pieces, m, room1, roomN) {
+  const pages = [[]]
+  let left = room1 - SAFETY
+  const cur = () => pages[pages.length - 1]
+  const rowsOf = (p) => { const r = m[p.key] && m[p.key].rows; return p.n > 0 && r && r.length === p.n ? r : null }
+  // rows a to b of a piece: its top (heading) part, the rows, and on its last part what comes under the rows (the total)
+  const height = (p, a = 0, b = p.n) => {
+    const h = (m[p.key] && m[p.key].h) || 0
+    const r = rowsOf(p)
+    if (!r) return h
+    return r[0][0] + (r[b - 1][1] - r[a][0]) + (b >= p.n ? h - r[p.n - 1][1] : 0)
+  }
+  // as `placed` in the modal puts them: the rest of a split section with no heading gets 24 px at the top of its page
+  const gap = (p, a = 0) => (cur().length ? p.gap : a > 0 && !p.gapFirst ? 24 : p.gapFirst) || 0
+  const put = (p, a, b) => { left -= height(p, a, b) + gap(p, a); cur().push({ key: p.key, a, b }) }
+  const newPage = () => { pages.push([]); left = roomN - SAFETY }
+  pieces.forEach((p, i) => {
+    const r = rowsOf(p)
+    const n = r ? p.n : 0
+    const whole = height(p, 0, n)
+    let after = 0
+    const nx = p.keepWithNext && pieces[i + 1]
+    if (nx) {
+      const nxWhole = height(nx)
+      after = (nx.gap || 0) + (!rowsOf(nx) || nxWhole + (nx.gapFirst || 0) <= roomN - SAFETY ? nxWhole : height(nx, 0, 1))
+    }
+    if (whole + gap(p) + after <= left) return put(p, 0, n)
+    if (cur().length && whole + (p.gapFirst || 0) + after <= roomN - SAFETY) { newPage(); return put(p, 0, n) }
+    if (!r) { if (cur().length) newPage(); return put(p, 0, n) }   // longer than a page and not in rows: a page of its own
+    if (cur().length && height(p, 0, 1) + gap(p) > left) newPage()
+    for (let a = 0; a < n;) {
+      let b = a + 1
+      while (b < n && height(p, a, b + 1) + gap(p, a) <= left) b++
+      put(p, a, b)
+      a = b
+      if (a < n) newPage()
+    }
+  })
+  return pages
+}
 
 export default function CVPreviewModal({ employee, cv, startEditing = false, readOnly = false, autoDownload = false, onSave, onClose }) {
   const [editing, setEditing] = useState(startEditing && !readOnly)
@@ -352,7 +444,7 @@ export default function CVPreviewModal({ employee, cv, startEditing = false, rea
     return () => ro.disconnect()
   }, [])
 
-  // The PDF: each page as it is shown, on an A4 page of its own (a page that has grown past A4 goes on over the next).
+  // The PDF: each page as it is laid out, written as real text (cvPdf.js), on an A4 page of its own.
   const photoRef = useRef(null)
   const busy = useRef(false)   // state is stale inside a closure; this stops a second PDF (StrictMode runs effects twice)
   const downloadPdf = async () => {
@@ -360,40 +452,18 @@ export default function CVPreviewModal({ employee, cv, startEditing = false, rea
     busy.current = true
     setPrinting(true)
     try {
-      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')])
-      await new Promise(r => requestAnimationFrame(() => setTimeout(r, 60)))   // let the placeholders go first
-      await document.fonts?.ready   // the PDF is drawn in Montserrat, not the stand-in shown while it loads
-      const pdf = new jsPDF({ unit: 'pt', format: 'a4', compress: true })
-      const W = pdf.internal.pageSize.getWidth()
-      const H = pdf.internal.pageSize.getHeight()
-      let first = true
-      for (const el of pageRefs.current.filter(Boolean)) {
-        const canvas = await html2canvas(el, { scale: PDF_SCALE, backgroundColor: '#ffffff', useCORS: true, logging: false })
-        const sliceH = Math.floor(canvas.width * (H / W))
-        for (let y = 0; y < canvas.height; y += sliceH) {
-          const h = Math.min(sliceH, canvas.height - y)
-          if (y > 0 && h < 40) break   // a sliver left over from rounding
-          const part = document.createElement('canvas')
-          part.width = canvas.width; part.height = h
-          part.getContext('2d').drawImage(canvas, 0, y, canvas.width, h, 0, 0, canvas.width, h)
-          if (!first) pdf.addPage()
-          first = false
-          pdf.addImage(part.toDataURL('image/jpeg', PDF_QUALITY), 'JPEG', 0, 0, W, (h * W) / canvas.width)
-        }
-        // The photo was left out of the page picture (see the frame below) and goes on at its own, full sharpness.
-        if (el === pageRefs.current[0] && v.photo && photoRef.current) {
-          const page = el.getBoundingClientRect()
-          const box = photoRef.current.getBoundingClientRect()
-          const k = W / page.width
-          const crop = await croppedPhoto(v.photo, box.width / box.height, Math.round(box.width * 3))
-          if (crop) {
-            pdf.setPage(1)
-            pdf.addImage(crop, 'JPEG', (box.left - page.left) * k, (box.top - page.top) * k, box.width * k, box.height * k)
-          }
-        }
-      }
-      pdf.save(fileNameOf(v.header.fullName || employee.full_name, employee.employee_id))
-      return true
+      // under the "in progress" screen (utils/pageBusy.js), painted before the work starts
+      return await busyRun('Preparing the PDF…', async () => {
+        const { cvPdf } = await import('./cvPdf')
+        await new Promise(r => requestAnimationFrame(() => setTimeout(r, 60)))   // let the placeholders go first
+        await document.fonts?.ready   // laid out in Montserrat, not the stand-in shown while it loads
+        // The photo, cut to its frame, at full sharpness (the frame itself is left empty while the PDF is made).
+        const box = photoRef.current && photoRef.current.getBoundingClientRect()
+        const crop = v.photo && box ? await croppedPhoto(v.photo, box.width / box.height, Math.round(box.width * 3)) : ''
+        const pdf = await cvPdf(pageRefs.current.filter(Boolean), crop ? { data: crop, el: photoRef.current } : null)
+        pdf.save(fileNameOf(v.header.fullName || employee.full_name, employee.employee_id))
+        return true
+      })
     } catch (err) {
       window.alert(`Could not make the PDF: ${err.message}`)
       return false
@@ -509,19 +579,51 @@ export default function CVPreviewModal({ employee, cv, startEditing = false, rea
     </div>
   )
 
-  // An hours table of the second page (by course, or by job type).
+  // An hours table of Training Hours (by course, or by job type): rows a to b of it, all of them unless the table is
+  // longer than a page (see paginate). A part after the first repeats the table's column titles; the last has the total.
   // `dated`: each row also has a start and an end date, under its name.
-  const hoursTable = (key, title, nameKey, namePh, dated = false) => {
-    const rows = v[key]
-    const total = sum(rows, 'hours')
+  // `wide`: the table has the whole width (a long course list) — each row on one line: name, dates, hours.
+  // Hours of 0 (none entered) show as "—" rather than "0".
+  const hoursTable = (key, title, nameKey, namePh, dated = false, wide = false, a = 0, b = v[key].length) => {
+    const all = v[key]
+    const rows = all.slice(a, b)
+    const last = b >= all.length
+    const heading = title
+    const total = sum(all, 'hours')
+    const hrs = (r) => (num(r.hours) ? r.hours : <span style={{ color: LIGHT, fontWeight: 400 }}>—</span>)
+    if (wide && !editing) {
+      const cols = dated ? 'minmax(0, 1fr) 150px 44px' : 'minmax(0, 1fr) 44px'
+      return (
+        <div style={{ minWidth: 0 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: cols, columnGap: 14, fontSize: 10.5, fontWeight: 700, paddingBottom: 7, borderBottom: '1.5px solid #555', whiteSpace: 'nowrap' }}>
+            <span>{heading}</span>
+            {dated && <span style={{ color: LIGHT, fontWeight: 400 }}>DATES</span>}
+            <span style={{ color: LIGHT, fontWeight: 400, textAlign: 'right' }}>HRS</span>
+          </div>
+          {a === 0 && listEmpty(key)}
+          {rows.map((r, j) => (
+            <div key={a + j} data-row="" style={{ display: 'grid', gridTemplateColumns: cols, columnGap: 14, alignItems: 'baseline', padding: '6px 0', borderBottom: `1px solid ${RULE}`, fontSize: 12 }}>
+              <span style={{ lineHeight: 1.3 }}>{r[nameKey] || '—'}</span>
+              {dated && <span style={{ fontSize: 10.5, color: GREY, whiteSpace: 'nowrap' }}>{period(r)}</span>}
+              <span style={{ fontWeight: 700, textAlign: 'right' }}>{hrs(r)}</span>
+            </div>
+          ))}
+          {last && all.length > 0 && (
+            <div style={{ display: 'grid', gridTemplateColumns: cols, columnGap: 14, padding: '7px 0', fontSize: 12.5, fontWeight: 700 }}>
+              <span>Total</span>{dated && <span />}<span style={{ color: BRAND, textAlign: 'right' }}>{fmtNum(total)}</span>
+            </div>
+          )}
+        </div>
+      )
+    }
     return (
       <div style={{ minWidth: 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 10.5, fontWeight: 700, paddingBottom: 7, borderBottom: '1.5px solid #555', whiteSpace: 'nowrap' }}>
-          <span>{title}</span><span style={{ color: LIGHT, fontWeight: 400 }}>HRS</span>
+          <span>{heading}</span><span style={{ color: LIGHT, fontWeight: 400 }}>HRS</span>
         </div>
-        {listEmpty(key)}
-        {rows.map((r, i) => (
-          <div key={i} style={{ display: 'flex', alignItems: editing ? 'center' : 'flex-start', gap: 10, padding: '7px 0', borderBottom: `1px solid ${RULE}`, fontSize: 12.5 }}>
+        {a === 0 && listEmpty(key)}
+        {rows.map((r, j) => { const i = a + j; return (
+          <div key={i} data-row="" style={{ display: 'flex', alignItems: editing ? 'center' : 'flex-start', gap: 10, padding: '7px 0', borderBottom: `1px solid ${RULE}`, fontSize: 12.5 }}>
             <div style={{ flex: 1, minWidth: 0, lineHeight: 1.3 }}>
               {t([key, i, nameKey], namePh)}
               {dated && (editing ? (
@@ -533,131 +635,286 @@ export default function CVPreviewModal({ employee, cv, startEditing = false, rea
                 <div style={{ fontSize: 10.5, color: GREY, marginTop: 2, whiteSpace: 'nowrap' }}>{period(r)}</div>
               ))}
             </div>
-            <div style={{ width: editing ? 54 : 'auto', fontWeight: 700, textAlign: 'right' }}>{t([key, i, 'hours'], 'Hrs', {}, { inputStyle: { textAlign: 'right' } })}</div>
+            <div style={{ width: editing ? 54 : 'auto', fontWeight: 700, textAlign: 'right' }}>{editing ? t([key, i, 'hours'], 'Hrs', {}, { inputStyle: { textAlign: 'right' } }) : hrs(r)}</div>
             {editing && <RemoveBtn onClick={() => removeRow(key, i)} title="Remove this row" />}
           </div>
-        ))}
-        {(rows.length > 0 || editing) && (
+        ) })}
+        {last && (all.length > 0 || editing) && (
           <div style={{ display: 'flex', justifyContent: 'space-between', padding: '7px 0', fontSize: 12.5, fontWeight: 700 }}>
-            <span>Total</span><span style={{ color: BRAND }}>{rows.length ? fmtNum(total) : '—'}</span>
+            <span>Total</span><span style={{ color: BRAND }}>{all.length ? fmtNum(total) : '—'}</span>
           </div>
         )}
-        {addRowBtn(key)}
+        {last && addRowBtn(key)}
       </div>
     )
   }
 
-  // Where Field Experience and Training Hours go (see `place` below).
-  const fieldBlock = show('field') && (
+  // ── The CV column, in pieces laid out on the pages one after the other (see paginate) ──
+  // A piece is a section (Education, Training & Certifications, Field Experience), a part of Training Hours (the
+  // heading with the figures, the course table, the field table) or a section added by hand. A piece that does not fit
+  // in the room left on a page goes to the next page whole; the pieces before it stay where they are. So a section
+  // moves as a whole, and of Training Hours only the part that does not fit moves. Only a piece longer than a whole
+  // page is split, between rows.
+  // Each piece: key, n (its rows), render(a, b) (rows a to b), gap (space above it, after another piece), gapFirst
+  // (space above it at the top of a page), keepWithNext (never last on a page).
+  const eduRow = (r, i) => (editing ? (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+      <div style={{ display: 'flex', gap: 6 }}>
+        {t(['education', i, 'degree'], 'Degree / Qualification')}
+        {/* A year typed on an older CV stays editable; new rows use the start and end dates. */}
+        {String(r.year || '').trim() && <div style={{ width: 80, flexShrink: 0 }}>{t(['education', i, 'year'], 'Year')}</div>}
+        <RemoveBtn onClick={() => removeRow('education', i)} title="Remove this row" />
+      </div>
+      <div style={{ display: 'flex', gap: 6, paddingRight: 22 }}>
+        {t(['education', i, 'institute'], 'Institute')}
+        <div style={{ width: 150, flexShrink: 0 }}>{t(['education', i, 'grade'], 'Grade / CGPA')}</div>
+      </div>
+      <div style={{ display: 'flex', gap: 6, paddingRight: 22 }}>
+        <div style={{ width: 130 }}>{t(['education', i, 'start'], 'Start date')}</div>
+        <div style={{ width: 130 }}>{t(['education', i, 'end'], 'End date')}</div>
+      </div>
+    </div>
+  ) : (
     <>
-              <Heading title="FIELD EXPERIENCE" />
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-                {editing
-                  ? <div style={{ width: 90 }}><Input value={v.jobsTotal || ''} placeholder={String(sum(v.jobs, 'count') || 'Total')} onChange={x => set(['jobsTotal'], x)} style={{ fontSize: 20, fontWeight: 700, textAlign: 'center' }} /></div>
-                  : <span style={{ fontSize: 38, fontWeight: 700, color: hasJobs ? INK : EMPTY }}>{hasJobs ? fmtNum(totalJobs) : '—'}</span>}
-                <span style={{ fontSize: 13, color: GREY, lineHeight: 1.35 }}>inspection jobs<br />across {v.jobs.length} job type{v.jobs.length === 1 ? '' : 's'}</span>
-              </div>
-              {listEmpty('jobs')}
-              {v.jobs.map((r, i) => (
-                <div key={i} style={{ display: 'grid', gridTemplateColumns: editing ? '1fr 70px 22px' : '235px 1fr 44px', alignItems: 'center', gap: editing ? 6 : 0, padding: '8px 0', fontSize: 13 }}>
-                  {editing ? (
-                    <>
-                      {t(['jobs', i, 'type'], 'Type of job')}
-                      {t(['jobs', i, 'count'], 'Jobs', {}, { inputStyle: { textAlign: 'right' } })}
-                      <RemoveBtn onClick={() => removeRow('jobs', i)} title="Remove this row" />
-                    </>
-                  ) : (
-                    <>
-                      <span style={{ paddingRight: 12, lineHeight: 1.3 }}>{r.type || '—'}</span>
-                      <div style={{ height: 12, background: '#ececef' }}>
-                        <div style={{ height: '100%', width: `${(num(r.count) / maxJobs) * 100}%`, background: BRAND }} />
-                      </div>
-                      <span style={{ textAlign: 'right', fontWeight: 700 }}>{r.count || '—'}</span>
-                    </>
-                  )}
-                </div>
-              ))}
-              {addRowBtn('jobs')}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, fontSize: 14, fontWeight: 700 }}>
+        <span>{r.degree || '—'}</span>
+        <span style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{period(r) || r.year}</span>
+      </div>
+      <div style={{ fontSize: 12, color: GREY, marginTop: 3 }}>{[r.institute, r.grade].filter(Boolean).join('  ·  ')}</div>
     </>
-  )
+  ))
+  // Tests passed and Training & Competence courses alike: the name and "Passed", then the certificate no.
+  // (a course's credit hours are in Training Hours).
+  const certRow = (r, i) => (editing ? (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+      <div style={{ display: 'flex', gap: 6 }}>
+        {t(['certifications', i, 'course'], 'Course / Test')}
+        <div style={{ width: 110, flexShrink: 0 }}>{t(['certifications', i, 'status'], 'Passed')}</div>
+        <RemoveBtn onClick={() => removeRow('certifications', i)} title="Remove this row" />
+      </div>
+      <div style={{ paddingRight: 22 }}>{t(['certifications', i, 'certificate'], 'Certificate no.')}</div>
+    </div>
+  ) : (
+    <>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, fontSize: 14, fontWeight: 700 }}>
+        <span>{r.course || '—'}</span>
+        <span style={{ fontSize: 12, whiteSpace: 'nowrap', color: r.status && !passed(r.status) ? BRAND : INK }}>{noPercent(r.status)}</span>
+      </div>
+      {String(r.certificate || '').trim() && (
+        <div style={{ fontSize: 12, color: GREY, marginTop: 3 }}>Cert. No. {String(r.certificate).trim()}</div>
+      )}
+    </>
+  ))
+  // A list section (Education, Training & Certifications): its heading, then its rows.
+  const listPiece = (key, title, row, right) => ({
+    key, n: v[key].length,
+    render: (a, b) => (
+      <>
+        {a === 0 && <Heading title={title} right={right} />}
+        {a === 0 && listEmpty(key)}
+        {v[key].slice(a, b).map((r, j) => <div key={a + j} data-row="" style={rowLine(a + j, v[key])}>{row(r, a + j)}</div>)}
+        {b >= v[key].length && addRowBtn(key)}
+      </>
+    ),
+  })
 
-  // Training Hours (the figures and the two tables), then the sections added by hand.
   const showCourse = show('courseHours'), showFieldHrs = show('fieldHours')
+  const wideHours = !editing && v.courseHours.length > WIDE_AFTER
   const stats = [
     showCourse && [courseTotal, 'course', BRAND, v.courseHours.length],
     showFieldHrs && [fieldTotal, 'field', ORANGE, v.fieldHours.length],
     showCourse && showFieldHrs && [courseTotal + fieldTotal, 'total', '#3a3a40', v.courseHours.length + v.fieldHours.length],
   ].filter(Boolean)
-  const trainingBlock = (
-    <>
-              {(showCourse || showFieldHrs) && (
-                <>
-                  <Heading title="TRAINING HOURS" />
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 24 }}>
-                    {stats.map(([n, label, color, any]) => (
-                      <div key={label}>
-                        <div style={{ width: 36, height: 4, background: color, marginBottom: 10 }} />
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span style={{ fontSize: 28, fontWeight: 700, color: any ? INK : EMPTY }}>{any ? fmtNum(n) : '—'}</span>
-                          <span style={{ fontSize: 12.5, color: GREY, lineHeight: 1.25, whiteSpace: 'nowrap' }}>{label}<br />training hours</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: editing || !(showCourse && showFieldHrs) ? '1fr' : '1fr 1fr', gap: editing ? 22 : 36, alignItems: 'start' }}>
-                    {showCourse && hoursTable('courseHours', 'COURSE TRAINING (BY COURSE)', 'course', 'Course', true)}
-                    {showFieldHrs && hoursTable('fieldHours', 'FIELD TRAINING (BY JOB TYPE)', 'type', 'Job type')}
-                  </div>
-                </>
-              )}
+  const courseTable = (a, b) => hoursTable('courseHours', 'COURSE TRAINING (BY COURSE)', 'course', 'Course', true, wideHours, a, b)
+  const fieldTable = (a, b) => hoursTable('fieldHours', 'FIELD TRAINING (BY JOB TYPE)', 'type', 'Job type', false, wideHours, a, b)
 
-              {/* Extra sections, added by hand */}
-              {v.extraSections.map((s, i) => (
-                <div key={`s-${i}`}>
-                  {editing ? (
-                    <div style={{ marginTop: 26, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      <div style={{ display: 'flex', gap: 6 }}>
-                        <Input value={s.title} placeholder="Section heading, e.g. Languages, Skills, Projects" onChange={x => set(['extraSections', i, 'title'], x)} style={{ fontWeight: 700 }} />
-                        <RemoveBtn onClick={() => removeRow('extraSections', i)} title="Remove this section" />
-                      </div>
-                      <Input multiline value={s.text} placeholder="What it says" onChange={x => set(['extraSections', i, 'text'], x)} />
-                    </div>
-                  ) : (
-                    <>
-                      <Heading title={(s.title || 'Additional Information').toUpperCase()} />
-                      <div style={{ fontSize: 13, lineHeight: 1.6, whiteSpace: 'pre-line' }}>{s.text || <span style={{ color: EMPTY }}>—</span>}</div>
-                    </>
-                  )}
+  const pieces = []
+  if (show('education')) pieces.push(listPiece('education', 'EDUCATION', eduRow))
+  if (show('certifications')) {
+    const c = v.certifications.length
+    pieces.push(listPiece('certifications', 'TRAINING & CERTIFICATIONS', certRow, c ? `${c} course${c === 1 ? '' : 's'}` : null))
+  }
+  if (show('field')) pieces.push({
+    key: 'field', n: v.jobs.length,
+    render: (a, b) => (
+      <>
+        {a === 0 && <Heading title="FIELD EXPERIENCE" />}
+        {a === 0 && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+            {editing
+              ? <div style={{ width: 90 }}><Input value={v.jobsTotal || ''} placeholder={String(sum(v.jobs, 'count') || 'Total')} onChange={x => set(['jobsTotal'], x)} style={{ fontSize: 20, fontWeight: 700, textAlign: 'center' }} /></div>
+              : <span style={{ fontSize: 38, fontWeight: 700, color: hasJobs ? INK : EMPTY }}>{hasJobs ? fmtNum(totalJobs) : '—'}</span>}
+            <span style={{ fontSize: 13, color: GREY, lineHeight: 1.35 }}>inspection jobs<br />across {v.jobs.length} job type{v.jobs.length === 1 ? '' : 's'}</span>
+          </div>
+        )}
+        {a === 0 && listEmpty('jobs')}
+        {v.jobs.slice(a, b).map((r, j) => { const i = a + j; return (
+          <div key={i} data-row="" style={{ display: 'grid', gridTemplateColumns: editing ? '1fr 70px 22px' : '235px 1fr 44px', alignItems: 'center', gap: editing ? 6 : 0, padding: '8px 0', fontSize: 13 }}>
+            {editing ? (
+              <>
+                {t(['jobs', i, 'type'], 'Type of job')}
+                {t(['jobs', i, 'count'], 'Jobs', {}, { inputStyle: { textAlign: 'right' } })}
+                <RemoveBtn onClick={() => removeRow('jobs', i)} title="Remove this row" />
+              </>
+            ) : (
+              <>
+                <span style={{ paddingRight: 12, lineHeight: 1.3 }}>{r.type || '—'}</span>
+                <div style={{ height: 12, background: '#ececef' }}>
+                  <div style={{ height: '100%', width: `${(num(r.count) / maxJobs) * 100}%`, background: BRAND }} />
                 </div>
-              ))}
-              {editing && (
-                <div style={{ marginTop: 26, textAlign: 'center' }}>
-                  <AddBtn onClick={() => addRow('extraSections', { title: '', text: '' })}>Add a new section</AddBtn>
-                </div>
-              )}
+                <span style={{ textAlign: 'right', fontWeight: 700 }}>{r.count || '—'}</span>
+              </>
+            )}
+          </div>
+        ) })}
+        {b >= v.jobs.length && addRowBtn('jobs')}
+      </>
+    ),
+  })
+  if (showCourse || showFieldHrs) {
+    // The heading and the figures: never left alone at the foot of a page.
+    pieces.push({
+      key: 'hours', n: 0, keepWithNext: true,
+      render: () => (
+        <>
+          <Heading title="TRAINING HOURS" />
+          {/* Each figure keeps to its third of the width: a long number makes its figure and words smaller. */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12, marginBottom: 24 }}>
+            {stats.map(([n, label, color, any]) => (
+              <div key={label} style={{ minWidth: 0 }}>
+                <div style={{ width: 36, height: 4, background: color, marginBottom: 10 }} />
+                <Fit size={28} min={12} style={{ display: 'flex', alignItems: 'center', gap: '0.28em' }}>
+                  <span style={{ fontSize: '1em', fontWeight: 700, color: any ? INK : EMPTY }}>{any ? fmtNum(n) : '—'}</span>
+                  <span style={{ fontSize: '0.45em', color: GREY, lineHeight: 1.25 }}>{label}<br />training hours</span>
+                </Fit>
+              </div>
+            ))}
+          </div>
+        </>
+      ),
+    })
+    // Few courses: the two tables side by side, as one piece. More than WIDE_AFTER: one above the other, the whole
+    // width, each course on one line with its dates — each table a piece of its own.
+    if (showCourse && showFieldHrs && !editing && !wideHours) {
+      pieces.push({
+        key: 'hoursTables', n: 0,
+        render: () => (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 36, alignItems: 'start' }}>
+            {courseTable()}
+            {fieldTable()}
+          </div>
+        ),
+      })
+    } else {
+      if (showCourse) pieces.push({ key: 'courseHours', n: v.courseHours.length, gapFirst: 30, render: courseTable })
+      if (showFieldHrs) pieces.push({ key: 'fieldHours', n: v.fieldHours.length, gap: showCourse ? (editing ? 22 : 26) : 0, gapFirst: 30, render: fieldTable })
+    }
+  }
+  // Sections added by hand
+  v.extraSections.forEach((s, i) => pieces.push({
+    key: `extra-${i}`, n: 0,
+    render: () => (editing ? (
+      <div style={{ marginTop: 26, display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div style={{ display: 'flex', gap: 6 }}>
+          <Input value={s.title} placeholder="Section heading, e.g. Languages, Skills, Projects" onChange={x => set(['extraSections', i, 'title'], x)} style={{ fontWeight: 700 }} />
+          <RemoveBtn onClick={() => removeRow('extraSections', i)} title="Remove this section" />
+        </div>
+        <Input multiline value={s.text} placeholder="What it says" onChange={x => set(['extraSections', i, 'text'], x)} />
+      </div>
+    ) : (
+      <>
+        <Heading title={(s.title || 'Additional Information').toUpperCase()} />
+        <div style={{ fontSize: 13, lineHeight: 1.6, whiteSpace: 'pre-line' }}>{s.text || <span style={{ color: EMPTY }}>—</span>}</div>
+      </>
+    )),
+  }))
+  if (editing) pieces.push({
+    key: 'add-section', n: 0,
+    render: () => (
+      <div style={{ marginTop: 26, textAlign: 'center' }}>
+        <AddBtn onClick={() => addRow('extraSections', { title: '', text: '' })}>Add a new section</AddBtn>
+      </div>
+    ),
+  })
+  const pieceOf = Object.fromEntries(pieces.map(p => [p.key, p]))
+
+  // The top of page 1 (the name, designation and the line under them, with the logo on the right) and of the pages after it.
+  const head1 = (
+    <>
+      <div style={{ position: 'relative' }}>
+        <img src={ptisLogo} alt="PTIS" style={{ position: 'absolute', top: 0, right: 0, height: 52, objectFit: 'contain' }} />
+        <div style={{ paddingTop: 36, paddingRight: editing ? 110 : 0 }}>
+          {editing
+            ? <Input value={v.header.fullName} placeholder="Full name" onChange={x => set(['header', 'fullName'], x)} style={{ fontSize: 22, fontWeight: 700 }} />
+            : <div style={{ fontSize: 36, fontWeight: 700, lineHeight: 1.05, paddingRight: 120 }}>{name}</div>}
+          <div style={{ fontSize: 17, fontWeight: 700, color: BRAND, marginTop: 10 }}>{t(['header', 'designation'], 'Designation')}</div>
+          {/* Wraps rather than squeezing: a long location takes the company name onto the next line instead of running over it. */}
+          <div style={{ fontSize: 10.5, color: GREY, marginTop: 10, display: 'flex', alignItems: 'center', columnGap: 8, rowGap: 4, flexWrap: 'wrap', whiteSpace: 'nowrap' }}>
+            <span>Employee ID&nbsp; {employee.employee_id || '—'}</span>
+            <span style={{ color: LIGHT }}>|</span>
+            <span style={{ minWidth: editing ? 110 : 0 }}>{t(['header', 'location'], 'Location')}</span>
+            <span style={{ color: LIGHT }}>|</span>
+            <span>{COMPANY}</span>
+          </div>
+        </div>
+      </div>
+      <Rule />
+    </>
+  )
+  const headNext = (
+    <>
+      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+        <img src={ptisLogo} alt="PTIS" style={{ height: 52, objectFit: 'contain' }} />
+      </div>
+      <Rule />
     </>
   )
 
-  // Page 1 holds the name, Education and Training & Certifications; after them, as far as the room left allows and
-  // in order, Field Experience and then Training Hours (with the sections added by hand):
-  //   'all'   both fit on page 1 — the CV is one page;
-  //   'field' Field Experience fits, Training Hours opens page 2;
-  //   'none'  page 2 starts with Field Experience.
-  // Worked out from the sizes as laid out (the blocks are also laid out unseen, below, to be measured). While editing
-  // it is left as it was, so a box being typed in does not jump from one page to the other.
-  const p1Ref = useRef(null)
-  const feRef = useRef(null)
-  const trRef = useRef(null)
-  const [place, setPlace] = useState('none')
+  // Which piece goes on which page: worked out from the pieces as laid out (they are also laid out unseen, below, to
+  // be measured), again whenever the CV changes and once the fonts have loaded. While editing it is left as it was, so a
+  // box being typed in does not jump from one page to another (a piece shown only while editing goes with the one
+  // before it); while the PDF is made it is left as the preview shows it.
+  const measureRef = useRef(null)
+  const [plan, setPlan] = useState(null)
+  const [, setFontsLoaded] = useState(false)
+  useEffect(() => {
+    let live = true
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (live) setFontsLoaded(true) })
+    return () => { live = false }
+  }, [])
   useLayoutEffect(() => {
-    if (editing || !p1Ref.current || !feRef.current || !trRef.current) return
-    // offsetHeight is the height as laid out, whatever the on-screen zoom is.
-    const used = p1Ref.current.offsetHeight
-    const fe = feRef.current.offsetHeight
-    const tr = trRef.current.offsetHeight
-    setPlace(used + fe + tr <= PAGE_ROOM ? 'all' : used + fe <= PAGE_ROOM ? 'field' : 'none')
-  }, [editing, fullCv, v.header, v.education, v.certifications, v.jobs, v.jobsTotal, v.courseHours, v.fieldHours, v.extraSections])
-  const pages = place === 'all' ? 1 : 2
+    const box = measureRef.current
+    if (editing || printing || !box) return
+    const heads = box.querySelectorAll(':scope > [data-head]')
+    const next = paginate(pieces, measurePieces(box), PAGE_ROOM - heads[0].offsetHeight, PAGE_ROOM - heads[1].offsetHeight)
+    setPlan(p => (JSON.stringify(p) === JSON.stringify(next) ? p : next))
+  })
+  // The pages, each a list of { key, a, b } (rows a to b of a piece).
+  let pageList
+  if (!editing && plan) {
+    pageList = plan.map(items => items.filter(c => pieceOf[c.key]).map(c => ({ ...c, b: Math.min(c.b, pieceOf[c.key].n) })))
+  } else {
+    // Before the first measuring (a CV opened straight into editing): Education and Training & Certifications on page 1.
+    const pageOfKey = {}
+    if (plan) plan.forEach((items, i) => items.forEach(c => { if (!(c.key in pageOfKey)) pageOfKey[c.key] = i }))
+    else pieces.forEach(p => { pageOfKey[p.key] = p.key === 'education' || p.key === 'certifications' ? 0 : 1 })
+    pageList = [[]]
+    let at = 0
+    for (const p of pieces) {
+      at = pageOfKey[p.key] ?? at
+      while (pageList.length <= at) pageList.push([])
+      pageList[at].push({ key: p.key, a: 0, b: p.n })
+    }
+    // a section split over pages is whole on its first page while editing: no page is left empty
+    pageList = pageList.filter((items, i) => i === 0 || items.length)
+  }
+  // A piece (or the part of it) where it stands on its page.
+  const placed = (c, idx) => {
+    const p = pieceOf[c.key]
+    // the rest of a section longer than a page starts the next page with no heading: a little room under the line
+    const gap = (idx ? p.gap : c.a > 0 && !p.gapFirst ? 24 : p.gapFirst) || 0
+    return <div key={`${c.key}:${c.a}`} style={{ display: 'flow-root', paddingTop: gap || undefined }}>{p.render(c.a, c.b)}</div>
+  }
 
   return (
     <div className="modal-overlay" onClick={close}>
@@ -695,12 +952,12 @@ export default function CVPreviewModal({ employee, cv, startEditing = false, rea
           </div>
         )}
 
-        {/* The pages (one or two), as a document viewer shows them */}
+        {/* The pages, as a document viewer shows them */}
         <div ref={viewerRef} style={{ overflow: 'auto', flex: '1 1 auto', minHeight: 0, background: '#e6e6ec', borderRadius: 12, padding: VIEWER_PAD }}>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 22, width: 'max-content', margin: '0 auto', zoom: printing ? 1 : fit }}>
 
             {/* ══ PAGE 1 ══ */}
-            <Page n={1} of={pages} generated={generated} pageRef={el => { pageRefs.current[0] = el }} flat={printing} side={(
+            <Page n={1} of={pageList.length} generated={generated} pageRef={el => { pageRefs.current[0] = el }} flat={printing} side={(
               <>
                 {/* A framed portrait: white mount, fine border, and the CV's red and orange rule under it. The photo is a
                     background (not an <img>) so the PDF crops it to fill the frame instead of stretching it. */}
@@ -749,124 +1006,36 @@ export default function CVPreviewModal({ employee, cv, startEditing = false, rea
                 {editing && <AddBtn onClick={() => addRow('personalExtra', { label: '', value: '' })}>Add field</AddBtn>}
               </>
             )}>
-              <div ref={p1Ref} style={{ display: 'flow-root' }}>
-              {/* Name, designation and the line under them, with the logo on the right */}
-              <div style={{ position: 'relative' }}>
-                <img src={ptisLogo} alt="PTIS" style={{ position: 'absolute', top: 0, right: 0, height: 52, objectFit: 'contain' }} />
-                <div style={{ paddingTop: 36, paddingRight: editing ? 110 : 0 }}>
-                  {editing
-                    ? <Input value={v.header.fullName} placeholder="Full name" onChange={x => set(['header', 'fullName'], x)} style={{ fontSize: 22, fontWeight: 700 }} />
-                    : <div style={{ fontSize: 36, fontWeight: 700, lineHeight: 1.05, paddingRight: 120 }}>{name}</div>}
-                  <div style={{ fontSize: 17, fontWeight: 700, color: BRAND, marginTop: 10 }}>{t(['header', 'designation'], 'Designation')}</div>
-                  {/* Wraps rather than squeezing: a long location takes the company name onto the next line instead of running over it. */}
-                  <div style={{ fontSize: 10.5, color: GREY, marginTop: 10, display: 'flex', alignItems: 'center', columnGap: 8, rowGap: 4, flexWrap: 'wrap', whiteSpace: 'nowrap' }}>
-                    <span>Employee ID&nbsp; {employee.employee_id || '—'}</span>
-                    <span style={{ color: LIGHT }}>|</span>
-                    <span style={{ minWidth: editing ? 110 : 0 }}>{t(['header', 'location'], 'Location')}</span>
-                    <span style={{ color: LIGHT }}>|</span>
-                    <span>{COMPANY}</span>
-                  </div>
-                </div>
-              </div>
-              <Rule />
-
-              {show('education') && <>
-              <Heading title="EDUCATION" />
-              {listEmpty('education')}
-              {v.education.map((r, i, rows) => (
-                <div key={i} style={rowLine(i, rows)}>
-                  {editing ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                      <div style={{ display: 'flex', gap: 6 }}>
-                        {t(['education', i, 'degree'], 'Degree / Qualification')}
-                        {/* A year typed on an older CV stays editable; new rows use the start and end dates. */}
-                        {String(r.year || '').trim() && <div style={{ width: 80, flexShrink: 0 }}>{t(['education', i, 'year'], 'Year')}</div>}
-                        <RemoveBtn onClick={() => removeRow('education', i)} title="Remove this row" />
-                      </div>
-                      <div style={{ display: 'flex', gap: 6, paddingRight: 22 }}>
-                        {t(['education', i, 'institute'], 'Institute')}
-                        <div style={{ width: 150, flexShrink: 0 }}>{t(['education', i, 'grade'], 'Grade / CGPA')}</div>
-                      </div>
-                      <div style={{ display: 'flex', gap: 6, paddingRight: 22 }}>
-                        <div style={{ width: 130 }}>{t(['education', i, 'start'], 'Start date')}</div>
-                        <div style={{ width: 130 }}>{t(['education', i, 'end'], 'End date')}</div>
-                      </div>
-                    </div>
-                  ) : (
-                    <>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, fontSize: 14, fontWeight: 700 }}>
-                        <span>{r.degree || '—'}</span>
-                        <span style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{period(r) || r.year}</span>
-                      </div>
-                      <div style={{ fontSize: 12, color: GREY, marginTop: 3 }}>{[r.institute, r.grade].filter(Boolean).join('  ·  ')}</div>
-                    </>
-                  )}
-                </div>
-              ))}
-              {addRowBtn('education')}
-              </>}
-
-              {show('certifications') && <>
-              <Heading title="TRAINING & CERTIFICATIONS" right={v.certifications.length ? `${v.certifications.length} course${v.certifications.length === 1 ? '' : 's'}` : null} />
-              {listEmpty('certifications')}
-              {v.certifications.map((r, i, rows) => (
-                <div key={i} style={rowLine(i, rows)}>
-                  {editing ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                      <div style={{ display: 'flex', gap: 6 }}>
-                        {t(['certifications', i, 'course'], 'Course / Test')}
-                        <div style={{ width: 130, flexShrink: 0 }}>{t(['certifications', i, 'status'], 'Passed (90%)')}</div>
-                        <RemoveBtn onClick={() => removeRow('certifications', i)} title="Remove this row" />
-                      </div>
-                      <div style={{ paddingRight: 22 }}>{t(['certifications', i, 'certificate'], 'Certificate name')}</div>
-                    </div>
-                  ) : (
-                    <>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 14, fontWeight: 700 }}>
-                        <span>{r.course || '—'}</span>
-                        <span style={{ color: r.status && !passed(r.status) ? BRAND : INK, whiteSpace: 'nowrap' }}>{r.status}</span>
-                      </div>
-                      <div style={{ fontSize: 12, color: GREY, marginTop: 3 }}>{r.certificate}</div>
-                    </>
-                  )}
-                </div>
-              ))}
-              {addRowBtn('certifications')}
-              </>}
-              </div>
-              {place !== 'none' && fieldBlock}
-              {place === 'all' && trainingBlock}
+              {head1}
+              {pageList[0].map(placed)}
             </Page>
 
-            {/* ══ PAGE 2 (only when page 1 has no room for all of it) ══ */}
-            {place !== 'all' && <Page n={2} of={pages} generated={generated} pageRef={el => { pageRefs.current[1] = el }} flat={printing} side={(
-              <>
-                <div style={{ fontSize: 14, fontWeight: 700 }}>{name || '—'}</div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: BRAND, marginTop: 6 }}>{v.header.designation || <span style={{ color: EMPTY }}>—</span>}</div>
-                <div style={{ fontSize: 12, color: GREY, marginTop: 4 }}>{employee.employee_id || '—'}</div>
-              </>
-            )}>
-              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                <img src={ptisLogo} alt="PTIS" style={{ height: 52, objectFit: 'contain' }} />
-              </div>
-              <Rule />
-
-              {place === 'none' && fieldBlock}
-              {trainingBlock}
-            </Page>}
+            {/* ══ THE PAGES AFTER IT (only when page 1 has no room for all of it) ══ */}
+            {pageList.slice(1).map((items, k) => (
+              <Page key={k + 2} n={k + 2} of={pageList.length} generated={generated} pageRef={el => { pageRefs.current[k + 1] = el }} flat={printing} side={(
+                <>
+                  <div style={{ fontSize: 14, fontWeight: 700 }}>{name || '—'}</div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: BRAND, marginTop: 6 }}>{v.header.designation || <span style={{ color: EMPTY }}>—</span>}</div>
+                  <div style={{ fontSize: 12, color: GREY, marginTop: 4 }}>{employee.employee_id || '—'}</div>
+                </>
+              )}>
+                {headNext}
+                {items.map(placed)}
+              </Page>
+            ))}
           </div>
         </div>
 
-        {/* Field Experience and Training Hours as they would be laid out in the CV column, unseen, for their heights */}
+        {/* The tops of the pages and every piece of the CV column whole, as they would be laid out in the column,
+            unseen, for their heights (see paginate) */}
         {!editing && (
-          <>
-            <div ref={feRef} aria-hidden="true" style={{ position: 'absolute', left: -99999, top: 0, width: MAIN_W, visibility: 'hidden', display: 'flow-root', pointerEvents: 'none', fontFamily: FONT, color: INK }}>
-              {fieldBlock}
-            </div>
-            <div ref={trRef} aria-hidden="true" style={{ position: 'absolute', left: -99999, top: 0, width: MAIN_W, visibility: 'hidden', display: 'flow-root', pointerEvents: 'none', fontFamily: FONT, color: INK }}>
-              {trainingBlock}
-            </div>
-          </>
+          <div ref={measureRef} aria-hidden="true" style={{ position: 'absolute', left: -99999, top: 0, width: MAIN_W, visibility: 'hidden', pointerEvents: 'none', fontFamily: FONT, color: INK }}>
+            <div data-head="1" style={{ display: 'flow-root' }}>{head1}</div>
+            <div data-head="2" style={{ display: 'flow-root' }}>{headNext}</div>
+            {pieces.map(p => (
+              <div key={p.key} data-piece={p.key} style={{ display: 'flow-root', position: 'relative' }}>{p.render(0, p.n)}</div>
+            ))}
+          </div>
         )}
 
         {!readOnly && (

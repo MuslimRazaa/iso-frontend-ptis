@@ -6,6 +6,7 @@ import { API_ENDPOINTS } from '../../config/api'
 import useLmsBase from '../useLmsBase'
 import StyledSelect from '../../components/StyledSelect'
 import { showToast } from '../../components/Toast'
+import { ActionButton, ActionButtons } from '../../components/ActionButton'
 
 const formSelectStyle = {
   border: '1px solid #dcdce3', borderRadius: 14, padding: '12px 14px',
@@ -200,14 +201,10 @@ function AllEmployees() {
                   </span>
                 </td>
                 <td>
-                  <div className="action-buttons">
-                    <button className="action-btn edit" onClick={() => openModal(emp)} title="Edit">
-                      <Pencil size={16} />
-                    </button>
-                    <button className="action-btn delete" onClick={() => handleDelete(emp.id)} title="Remove">
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
+                  <ActionButtons>
+                    <ActionButton icon={Pencil} label="Edit employee" onClick={() => openModal(emp)} />
+                    <ActionButton icon={Trash2} label="Remove employee" onClick={() => handleDelete(emp.id)} />
+                  </ActionButtons>
                 </td>
               </tr>
             ))}

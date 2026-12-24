@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Eye, EyeOff, Phone, X, HelpCircle } from "lucide-react";
 import "../assets/style.css";
@@ -6,6 +6,7 @@ import ptisLogo from "/ptisLogo.png";
 import { API_ENDPOINTS } from "../config/api";
 import { showToast } from "../components/Toast";
 import { fetchSsoSession, applySsoSession } from "../utils/sso";
+import { busyRun } from "../utils/pageBusy";
 
 const SUPPORT_NUMBERS = ["+92 329 2201880", "+92 307 2912241"];
 
@@ -68,6 +69,10 @@ function Login() {
     return () => { cancelled = true; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The boot screen (index.html) stays up while that is asked, so somebody who
+  // is signed in never sees the form flash before being let in.
+  useEffect(() => { if (!ssoChecking) window.isoBootDone?.(); }, [ssoChecking]);
+
   const featureHighlights = [
     // { title: "Inspection Ops", detail: "07 live projects" },
     // { title: "Compliance", detail: "ISO 17020 aligned" },
@@ -80,8 +85,24 @@ function Login() {
     // { label: "Alerts", value: "2 pending tickets", accent: "warn" },
   ];
 
+  // Signing in, user or admin, is under the "in progress" screen (utils/pageBusy.js)
+  // until the dashboard is there, and the button stays locked all that time: a
+  // second click or Enter while it is going does nothing.
+  const submitting = useRef(false);
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting.current || ssoChecking) return;
+    submitting.current = true;
+    setIsLoading(true); // locked from the click itself
+    try {
+      // painted first, so it shows even for the admin login, which needs no server
+      await busyRun("Signing in…", signIn);
+    } finally {
+      submitting.current = false;
+    }
+  };
+
+  const signIn = async () => {
     setIsLoading(true);
     setShowError(false);
     setErrorMessage("");
@@ -103,8 +124,8 @@ function Login() {
         localStorage.removeItem('ssoLinked');
         localStorage.setItem('userType', 'admin');
         localStorage.setItem('adminPassword', formData.password);
-        setIsLoading(false);
-        goTo(getRedirectTarget("/dashboard"), "Welcome back!");
+        // isLoading stays on: the button is locked until the dashboard replaces this page
+        await goTo(getRedirectTarget("/dashboard"), "Welcome back!");
         return;
       }
       setShowError(true);
@@ -172,8 +193,7 @@ function Login() {
           }));
         }
 
-        setIsLoading(false);
-        goTo(getRedirectTarget("/user/dashboard"), `Welcome back, ${employee.full_name}!`);
+        await goTo(getRedirectTarget("/user/dashboard"), `Welcome back, ${employee.full_name}!`);
       } else {
         const errorData = await response.json();
         setShowError(true);
