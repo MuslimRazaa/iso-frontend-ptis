@@ -18,8 +18,8 @@
 .iso-btn-busy{cursor:progress!important;pointer-events:none!important;opacity:.75}
 .iso-btn-spin{display:inline-block;flex:none;width:.9em;height:.9em;margin-left:.5em;vertical-align:-.12em;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:isoSpin .7s linear infinite}
 
-/* "Loading…" in place of a list or page while its data comes */
-.iso-loading{color:#8A8A95;padding:14px 0;font-size:13px}
+/* In place of a figure while it comes (components/LoadingState.jsx) */
+.iso-ring{display:inline-block;width:18px;height:18px;vertical-align:middle;border-radius:50%;border:2.5px solid rgba(215,38,61,.25);border-top-color:#D7263D;animation:isoSpin .9s linear infinite}
 
 @keyframes isoSpin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){#iso-pagebusy .pb-ring,.iso-btn-spin{animation-duration:2s}}
+@media (prefers-reduced-motion:reduce){#iso-pagebusy .pb-ring,.iso-btn-spin,.iso-ring{animation-duration:2s}}

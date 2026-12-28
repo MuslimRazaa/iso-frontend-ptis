@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { LoadingRing } from '../components/LoadingState';
 import { useNavigate } from "react-router-dom";
 import "../assets/style.css";
 import ptisLogo from "/ptisLogo.png";
@@ -38,7 +39,6 @@ const dashboardTiles = [
     description: "Monitor training, compliance and renewal windows.",
     status: "sync",
     statusLabel: "Syncing",
-    metric: "Loading…",
   },
   {
     id: "testing",
@@ -47,7 +47,6 @@ const dashboardTiles = [
     description: "Conduct standard-based tests and issue certificates.",
     status: "sync",
     statusLabel: "Syncing",
-    metric: "Loading…",
   },
   {
     id: "cv-gen",
@@ -56,7 +55,6 @@ const dashboardTiles = [
     description: "Track inspection activities and field job entries.",
     status: "sync",
     statusLabel: "Syncing",
-    metric: "Loading…",
   },
   {
     id: "iso",
@@ -65,7 +63,6 @@ const dashboardTiles = [
     description: "Quick access to QA/QC controlled documentation.",
     status: "sync",
     statusLabel: "Syncing",
-    metric: "Loading…",
   },
   {
     id: "cv-generator",
@@ -74,7 +71,6 @@ const dashboardTiles = [
     description: "Build employee CVs straight from the system's records.",
     status: "sync",
     statusLabel: "Syncing",
-    metric: "Loading…",
   },
   {
     id: "premier-erp",
@@ -727,7 +723,7 @@ function MainDashboard() {
                   <p>{tile.description}</p>
                 </div>
                <div className="module-footer">
-                  <span className="module-metric">{tileMetrics[tile.id] || tile.metric}</span>
+                  <span className="module-metric">{tileMetrics[tile.id] || tile.metric || (computed ? 'Could not be loaded' : <LoadingRing />)}</span>
                   {/* The whole card is the one button (a link inside a button is invalid
                       and hides it from keyboards and screen readers), so this is only the
                       visual cue; the card's onClick does the opening. */}
