@@ -72,6 +72,7 @@ import { certificateValidity } from './certificateExpiry';
 import StyledDatePicker from '../components/StyledDatePicker';
 import StyledTimePicker from '../components/StyledTimePicker';
 import SidebarBrand from '../components/SidebarBrand'
+import { adminLogin } from '../utils/apiSession';
 
 // The employee for an ID. An exact match wins; otherwise an ID that differs only by leading zeros ("9" for
 // "09") finds its employee — but only when exactly one employee has that number, so it can never pick the
@@ -1069,8 +1070,9 @@ const TestingModule = () => {
     setCurrentPage('result');
   };
 
-  const handleAdminLogin = () => {
-    if (adminPassword === 'AdminPtis-3692') {
+  const handleAdminLogin = async () => {
+    const problem = await adminLogin(adminPassword); // checked on the server
+    if (!problem) {
       setIsAdmin(true);
       setCurrentPage('admin');
       localStorage.setItem('ptis_admin_logged_in', 'true');
@@ -1080,8 +1082,8 @@ const TestingModule = () => {
       setAdminPassword('');
       showToast('Admin login successful!', 'success');
     } else {
-      setError('Invalid Admin Password');
-      showToast('Invalid Admin Password', 'error');
+      setError(problem);
+      showToast(problem, 'error');
     }
   };
 

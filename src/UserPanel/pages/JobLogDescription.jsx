@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { adminLogin } from '../../utils/apiSession'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { API_ENDPOINTS, API_BASE_URL } from '../../config/api'
 import PaginationBar from '../../components/PaginationBar'
@@ -1765,10 +1766,10 @@ function JobLogDescription() {
   }
   const closeDelete = () => setDeleteStep(null)
 
-  const verifyDeletePassword = () => {
-    const stored = localStorage.getItem('adminPassword') || 'admin123'
-    if (deletePassword === stored) { setDeleteError(''); setDeleteStep('confirm2') }
-    else setDeleteError('Incorrect admin password. Please try again.')
+  const verifyDeletePassword = async () => {
+    const problem = await adminLogin(deletePassword) // checked on the server
+    if (!problem) { setDeleteError(''); setDeleteStep('confirm2') }
+    else setDeleteError(problem === 'Invalid admin password' ? 'Incorrect admin password. Please try again.' : problem)
   }
 
   // The real deletion — only reached if the undo window elapses without an undo.

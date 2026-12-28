@@ -7,6 +7,7 @@ import { API_ENDPOINTS } from "../config/api";
 import { showToast } from "../components/Toast";
 import { fetchSsoSession, applySsoSession } from "../utils/sso";
 import { busyRun } from "../utils/pageBusy";
+import { adminLogin } from "../utils/apiSession";
 
 const SUPPORT_NUMBERS = ["+92 329 2201880", "+92 307 2912241"];
 
@@ -109,7 +110,8 @@ function Login() {
     
     // ADMIN LOGIN
     if (loginType === "admin") {
-      if (formData.password === "admin123") {
+      const problem = await adminLogin(formData.password);
+      if (!problem) {
         setShowError(false);
         // A previous employee login on this same browser (or an admin who
         // signed in as a specific person to test something) leaves their
@@ -123,15 +125,15 @@ function Login() {
         localStorage.removeItem('userPermissions');
         localStorage.removeItem('ssoLinked');
         localStorage.setItem('userType', 'admin');
-        localStorage.setItem('adminPassword', formData.password);
+        localStorage.removeItem('adminPassword'); // older logins kept it here
         // isLoading stays on: the button is locked until the dashboard replaces this page
         await goTo(getRedirectTarget("/dashboard"), "Welcome back!");
         return;
       }
       setShowError(true);
-      setErrorMessage("Invalid admin password");
+      setErrorMessage(problem);
       setIsLoading(false);
-      showToast("Invalid admin password", "error");
+      showToast(problem, "error");
       return;
     }
 
