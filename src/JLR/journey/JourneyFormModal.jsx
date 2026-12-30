@@ -1,9 +1,10 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { X, Plus, Trash2, FileText, Save, Lock, Pencil, Info } from 'lucide-react'
+import { X, Plus, Trash2, FileText, Save, Lock, Pencil, Info, Copy, Check } from 'lucide-react'
 import { BsTruck } from 'react-icons/bs'
 import { API_ENDPOINTS } from '../../config/api'
 import { getActorId, getActorName } from '../../utils/actorIdentity'
 import StyledSelect from '../../components/StyledSelect'
+import { copyTable, TEAM_HEADERS } from './copyTable'
 
 // The Journey Management Form (FM-017-06) of one Job Log entry, laid out like the paper form.
 //
@@ -171,6 +172,27 @@ export default function JourneyFormModal({ entryId, canEdit, onClose, onSaved })
     else window.open(url, '_blank')
   }
 
+  // Team Detail as it shows (what the system fills, and what is typed, saved or not), as a table to paste anywhere.
+  const [copied, setCopied] = useState(false)
+  const teamRows = () => [
+    ...view.team.map((t, i) => [
+      t.name,
+      t.auto.designation ? t.designation : draft.team[i].designation,
+      t.auto.contact ? t.contact : draft.team[i].contact,
+      t.auto.cnic ? t.cnic : draft.team[i].cnic,
+    ]),
+    ...draft.extraTeam.filter(filled).map(r => [r.name, r.designation, r.contact, r.cnic]),
+  ]
+  const copyTeam = async () => {
+    try {
+      await copyTable(TEAM_HEADERS, teamRows())
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2500)
+    } catch (e) {
+      setNotice(`Could not copy the table: ${e.message}`)
+    }
+  }
+
   const close = () => {
     if (dirty && canEdit && !window.confirm('You have changes that are not saved. Close without saving?')) return
     onClose()
@@ -303,7 +325,13 @@ export default function JourneyFormModal({ entryId, canEdit, onClose, onSaved })
                 ])}
               </Section>
 
-              <Section title="Team Detail:">
+              <Section title="Team Detail:" action={(
+                <button type="button" className="ghost-btn small" onClick={copyTeam} disabled={teamRows().length === 0}
+                  title="Copy the team as a table, to paste into Word, Excel or an email"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  {copied ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Copy table</>}
+                </button>
+              )}>
                 <div style={{ overflowX: 'auto' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13.5 }}>
                     <thead><tr>
