@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Eye, Pencil, Download } from 'lucide-react'
+import { Eye, Pencil, Download, Copy, Check } from 'lucide-react'
+import { showToast } from '../../components/Toast'
+import { copyTable, teamRowsOf, TEAM_HEADERS } from '../journey/copyTable'
 import { formatDate } from '../../utils/dateFormat'
 import { API_ENDPOINTS, API_BASE_URL } from '../../config/api'
 import StyledSelect from '../../components/StyledSelect'
@@ -87,6 +89,28 @@ export default function JourneyForms() {
   // Another period or region starts the list on its first page.
   useEffect(() => { setPage(1) }, [region, period.from, period.to])
 
+  // The Team Detail of a form, as saved, copied as a table with its headers (without opening the form). The clipboard is
+  // asked in the click and filled once the form has come (copyTable).
+  const [copiedId, setCopiedId] = useState(null)
+  const copyTeam = async (r) => {
+    const rows = fetch(`${API_ENDPOINTS.JOB_LOG}/journey/${r.entryId}`)
+      .then(async res => {
+        const j = await res.json().catch(() => ({}))
+        if (!res.ok) throw new Error(j.error || `Server error ${res.status}`)
+        const team = teamRowsOf(j.data || {})
+        if (!team.length) throw new Error('this form has no team members yet')
+        return team
+      })
+    try {
+      await copyTable(TEAM_HEADERS, rows)
+      setCopiedId(r.entryId)
+      setTimeout(() => setCopiedId(c => (c === r.entryId ? null : c)), 2500)
+      showToast(`Team table${r.workOrder ? ` of ${r.workOrder}` : ''} copied. Paste it into Word, Excel or an email.`, 'success')
+    } catch (e) {
+      showToast(`Could not copy the team table: ${e.message}`, 'error')
+    }
+  }
+
   const thisMonth = nowMonth()
   // Anything but the starting view (this month, every region, no search) can be cleared back to it.
   const hasFilters = region !== REGIONS[0] || mode !== 'month' || !!from || !!to || !!searchText || y !== thisMonth.y || m !== thisMonth.m
@@ -164,13 +188,13 @@ export default function JourneyForms() {
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
               <thead>
                 <tr style={{ background: '#fdf2f3', position: 'sticky', top: 0, zIndex: 1 }}>
-                  {['#', 'Entry Date', 'Work Order', 'Client', 'Location', 'Region', 'Driver', 'Originator', 'Status'].map((h, i) => <th key={i} style={th}>{h}</th>)}
+                  {['#', 'Entry Date', 'Work Order', 'Client', 'Location', 'Region', 'Driver', 'Originator', 'Team Detail', 'Status'].map((h, i) => <th key={i} style={th}>{h}</th>)}
                   <th style={th}>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {loading && <tr><td colSpan={10} style={{ padding: 28, textAlign: 'center', color: SUBTLE }}>Loading…</td></tr>}
-                {!loading && !data.rows.length && <tr><td colSpan={10} style={{ padding: 28, textAlign: 'center', color: SUBTLE }}>No forms for this selection.</td></tr>}
+                {loading && <tr><td colSpan={11} style={{ padding: 28, textAlign: 'center', color: SUBTLE }}>Loading…</td></tr>}
+                {!loading && !data.rows.length && <tr><td colSpan={11} style={{ padding: 28, textAlign: 'center', color: SUBTLE }}>No forms for this selection.</td></tr>}
                 {!loading && data.rows.map((r, i) => (
                   <tr key={r.entryId} className="jlr-nf-row" style={{ borderTop: `1px solid ${BORDER}`, cursor: 'pointer' }} title="Open this form"
                     tabIndex={0} role="link" onClick={() => setOpenId(r.entryId)} onKeyDown={e => { if (e.key === 'Enter') setOpenId(r.entryId) }}>
@@ -182,6 +206,12 @@ export default function JourneyForms() {
                     <td style={{ ...td, whiteSpace: 'nowrap' }}>{r.region || '—'}</td>
                     <td style={td}>{r.driver || <span style={{ color: SUBTLE }}>—</span>}</td>
                     <td style={td}>{r.originator || <span style={{ color: SUBTLE }}>—</span>}</td>
+                    {/* Copy the Team Detail as a table, headers and all (the click does not open the form) */}
+                    <td style={{ ...td, whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}>
+                      <ActionButton icon={copiedId === r.entryId ? Check : Copy}
+                        label={copiedId === r.entryId ? 'Copied' : 'Copy the team table (with headers), to paste into Word, Excel or an email'}
+                        onClick={() => copyTeam(r)} />
+                    </td>
                     <td style={{ ...td, whiteSpace: 'nowrap' }}>
                       <span style={{ display: 'inline-block', padding: '2px 9px', borderRadius: 999, fontSize: 12, fontWeight: 700,
                         background: r.empty ? 'rgba(215,38,61,0.08)' : 'rgba(29,129,76,0.1)', color: r.empty ? BRAND : '#1d814c' }}>
